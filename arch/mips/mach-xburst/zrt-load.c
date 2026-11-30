@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * Ingenic Zeratul: load what a tag names from the SPI NOR.
+ * Ingenic Zeratul: load what a tag names from the boot flash.
  *
  * The kernel is a legacy uImage. The root filesystem is a compressed cpio
  * archive (lzop, or JZLZMA where the SoC has the engine) that the loader, not
  * the kernel, unpacks and passes as rd_start/rd_size.
  */
 
-#include <dm.h>
 #include <image.h>
 #include <malloc.h>
 #include <mapmem.h>
-#include <spi_flash.h>
 #include <vsprintf.h>
 #include <asm/unaligned.h>
 #include <linux/lzo.h>
@@ -21,19 +19,13 @@
 
 static const u8 lzop_magic[] = { 0x89, 'L', 'Z', 'O' };
 
-int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag)
+int zrt_read_tag(struct zrt_tag *tag)
 {
 	void *buf = map_sysmem(CONFIG_XBURST_ZRT_TAG_ADDR, ZRT_TAG_AREA_MAX);
 	int ret;
 
-	ret = uclass_first_device_err(UCLASS_SPI_FLASH, flashp);
-	if (ret) {
-		printf("zrt: no SPI flash: %d\n", ret);
-		return ret;
-	}
-
-	ret = spi_flash_read_dm(*flashp, CONFIG_XBURST_ZRT_TAG_OFFSET,
-				ZRT_TAG_AREA_MAX, buf);
+	ret = zrt_flash_read(CONFIG_XBURST_ZRT_TAG_OFFSET, ZRT_TAG_AREA_MAX,
+			     buf);
 	if (!ret)
 		ret = zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, tag);
 	if (ret)
@@ -51,8 +43,8 @@ struct zrt_jz_rootfs {
 	__le32 magic;
 };
 
-static int zrt_load_jz_rootfs(struct udevice *flash, const struct zrt_image *img,
-			      size_t *packed, size_t *unpacked)
+static int zrt_load_jz_rootfs(const struct zrt_image *img, size_t *packed,
+			      size_t *unpacked)
 {
 	struct zrt_jz_rootfs *hdr = map_sysmem(CONFIG_XBURST_ZRT_ROOTFS_STAGE_ADDR,
 					       img->size);
@@ -71,15 +63,15 @@ static int zrt_load_jz_rootfs(struct udevice *flash, const struct zrt_image *img
 	}
 	if (*packed > img->size - skip)
 		return -EINVAL;
-	ret = spi_flash_read_dm(flash, img->offset + skip, *packed, hdr);
+	ret = zrt_flash_read(img->offset + skip, *packed, hdr);
 	if (ret)
 		return ret;
 
 	return xburst_lzma_decompress(hdr, *packed, dst, unpacked);
 }
 
-int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
-		    size_t *packed, size_t *unpacked)
+int zrt_load_rootfs(const struct zrt_image *img, size_t *packed,
+		    size_t *unpacked)
 {
 	u8 *src = map_sysmem(CONFIG_XBURST_ZRT_ROOTFS_STAGE_ADDR, img->size);
 	u8 *dst = map_sysmem(CONFIG_XBURST_ZRT_RAMDISK_ADDR, 0);
@@ -88,12 +80,12 @@ int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
 	u32 mark;
 	int ret;
 
-	ret = spi_flash_read_dm(flash, img->offset, sizeof(*jz), src);
+	ret = zrt_flash_read(img->offset, sizeof(*jz), src);
 	if (ret)
 		return ret;
 	if (le32_to_cpu(jz->magic) == IH_MAGIC ||
 	    le32_to_cpu(jz->size[1]) == IH_MAGIC)
-		return zrt_load_jz_rootfs(flash, img, packed, unpacked);
+		return zrt_load_jz_rootfs(img, packed, unpacked);
 
 	/*
 	 * The vendor's mark_rootfs tool replaces the first magic word of an
@@ -105,7 +97,7 @@ int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
 			len = mark;
 	}
 
-	ret = spi_flash_read_dm(flash, img->offset, len, src);
+	ret = zrt_flash_read(img->offset, len, src);
 	if (ret)
 		return ret;
 	memcpy(src, lzop_magic, sizeof(lzop_magic));
@@ -120,15 +112,14 @@ int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
 	return 0;
 }
 
-int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img,
-		    struct legacy_img_hdr **hdrp)
+int zrt_load_kernel(const struct zrt_image *img, struct legacy_img_hdr **hdrp)
 {
 	struct legacy_img_hdr *hdr = map_sysmem(CONFIG_XBURST_ZRT_KERNEL_STAGE_ADDR,
 						 img->size);
 	u32 len;
 	int ret;
 
-	ret = spi_flash_read_dm(flash, img->offset, sizeof(*hdr), hdr);
+	ret = zrt_flash_read(img->offset, sizeof(*hdr), hdr);
 	if (ret)
 		return ret;
 	if (!image_check_magic(hdr))
@@ -139,7 +130,7 @@ int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img,
 		return -EINVAL;
 	*hdrp = hdr;
 
-	return spi_flash_read_dm(flash, img->offset + sizeof(*hdr), len, hdr + 1);
+	return zrt_flash_read(img->offset + sizeof(*hdr), len, hdr + 1);
 }
 
 bool zrt_kernel_is_jzlzma(const struct legacy_img_hdr *hdr)

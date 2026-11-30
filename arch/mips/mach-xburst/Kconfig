@@ -291,7 +291,7 @@ config SPL_XBURST_LZMA
 config XBURST_ZRT
 	bool "Ingenic Zeratul fast-boot tag"
 	depends on SOC_T31 || SOC_T23
-	depends on DM_SPI_FLASH && LEGACY_IMAGE_FORMAT
+	depends on (DM_SPI_FLASH || MTD_SPI_NAND) && LEGACY_IMAGE_FORMAT
 	select LZO
 	select ZRT_TAG
 	help
@@ -305,7 +305,11 @@ config XBURST_ZRT
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"
 	depends on XBURST_ZRT
+	default 0x100000 if SPL_XBURST1_SFC_NAND_BOOT
 	default 0x40000
+	help
+	  Where the tag partition starts. Vendor firmware has it at 0x40000
+	  on SPI NOR and at 0x100000 on SPI NAND.
 
 config XBURST_ZRT_TAG_ADDR
 	hex "Address the Zeratul tag is read to"
@@ -356,7 +360,8 @@ config CMD_ZRT
 
 config SPL_XBURST_ZRT
 	bool "Boot Zeratul systems straight from SPL"
-	depends on XBURST_ZRT && SPL_OS_BOOT && SPL_DM_SPI_FLASH
+	depends on XBURST_ZRT && SPL_OS_BOOT
+	depends on SPL_DM_SPI_FLASH || SPL_XBURST1_SFC_NAND_BOOT
 	select SPL_LZO
 	select SPL_ZRT_TAG
 	help

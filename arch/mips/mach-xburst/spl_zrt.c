@@ -5,7 +5,6 @@
  * Any failure returns an error, which makes SPL go on to load U-Boot.
  */
 
-#include <dm.h>
 #include <image.h>
 #include <malloc.h>
 #include <mapmem.h>
@@ -117,8 +116,7 @@ static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 }
 
 static int zrt_boot_slot(struct spl_image_info *spl_image,
-			 struct udevice *flash, const struct zrt_tag *tag,
-			 int slot)
+			 const struct zrt_tag *tag, int slot)
 {
 	const struct zrt_image *kernel = slot ? &tag->kernel2 : &tag->kernel;
 	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
@@ -130,10 +128,10 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	if (!kernel->size || !rootfs->size)
 		return -ENOENT;
 
-	ret = zrt_load_rootfs(flash, rootfs, &packed, &unpacked);
+	ret = zrt_load_rootfs(rootfs, &packed, &unpacked);
 	if (ret)
 		return ret;
-	ret = zrt_load_kernel(flash, kernel, &hdr);
+	ret = zrt_load_kernel(kernel, &hdr);
 	if (ret)
 		return ret;
 	ret = zrt_unpack_kernel(hdr, spl_image);
@@ -151,19 +149,18 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 static int spl_zrt_load_image(struct spl_image_info *spl_image,
 			      struct spl_boot_device *bootdev)
 {
-	struct udevice *flash;
 	struct zrt_tag tag;
 	int ret;
 
 	if (spl_start_uboot())
 		return -ECANCELED;
 
-	ret = zrt_read_tag(&flash, &tag);
+	ret = zrt_read_tag(&tag);
 	if (!ret) {
-		zrt_fast_start(flash, &tag);
-		ret = zrt_boot_slot(spl_image, flash, &tag, 0);
+		zrt_fast_start(&tag);
+		ret = zrt_boot_slot(spl_image, &tag, 0);
 		if (ret)
-			ret = zrt_boot_slot(spl_image, flash, &tag, 1);
+			ret = zrt_boot_slot(spl_image, &tag, 1);
 	}
 	/* Keeps the generic SPI loader off its own falcon path */
 	if (ret)
@@ -172,4 +169,6 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 	return ret;
 }
 
+/* Ahead of the generic loader of whichever flash the board boots from */
 SPL_LOAD_IMAGE_METHOD("Zeratul tag", 0, BOOT_DEVICE_SPI, spl_zrt_load_image);
+SPL_LOAD_IMAGE_METHOD("Zeratul tag", 0, BOOT_DEVICE_NAND, spl_zrt_load_image);

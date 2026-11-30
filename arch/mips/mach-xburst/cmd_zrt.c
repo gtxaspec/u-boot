@@ -4,7 +4,6 @@
  */
 
 #include <command.h>
-#include <dm.h>
 #include <env.h>
 #include <image.h>
 #include <malloc.h>
@@ -44,8 +43,7 @@ static int zrt_unpack_jz_kernel(struct legacy_img_hdr *stage, ulong *addrp)
 	return 0;
 }
 
-static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
-			 int slot)
+static int zrt_boot_slot(const struct zrt_tag *tag, int slot)
 {
 	const struct zrt_image *kernel = slot ? &tag->kernel2 : &tag->kernel;
 	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
@@ -58,12 +56,12 @@ static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
 	if (!kernel->size || !rootfs->size)
 		return -ENOENT;
 
-	ret = zrt_load_rootfs(flash, rootfs, &packed, &unpacked);
+	ret = zrt_load_rootfs(rootfs, &packed, &unpacked);
 	if (ret) {
 		printf("zrt: rootfs error: %d\n", ret);
 		return ret;
 	}
-	ret = zrt_load_kernel(flash, kernel, &hdr);
+	ret = zrt_load_kernel(kernel, &hdr);
 	addr = map_to_sysmem(hdr);
 	if (!ret && zrt_kernel_is_jzlzma(hdr))
 		ret = zrt_unpack_jz_kernel(hdr, &addr);
@@ -88,10 +86,9 @@ static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
 static int do_zrt_info(struct cmd_tbl *cmdtp, int flag, int argc,
 		       char *const argv[])
 {
-	struct udevice *flash;
 	struct zrt_tag tag;
 
-	if (zrt_read_tag(&flash, &tag))
+	if (zrt_read_tag(&tag))
 		return CMD_RET_FAILURE;
 
 	printf("area:    %u KiB, backup segments in use: %#x\n",
@@ -113,24 +110,23 @@ static int do_zrt_info(struct cmd_tbl *cmdtp, int flag, int argc,
 static int do_zrt_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 		       char *const argv[])
 {
-	struct udevice *flash;
 	struct zrt_tag tag;
 	int slot;
 
-	if (zrt_read_tag(&flash, &tag))
+	if (zrt_read_tag(&tag))
 		return CMD_RET_FAILURE;
 
-	zrt_fast_start(flash, &tag);
+	zrt_fast_start(&tag);
 
 	if (argc > 1) {
 		slot = dectoul(argv[1], NULL);
 		if (slot != 1 && slot != 2)
 			return CMD_RET_USAGE;
-		zrt_boot_slot(flash, &tag, slot - 1);
+		zrt_boot_slot(&tag, slot - 1);
 	} else {
 		/* As the vendor loader does: the second slot is the fallback */
 		for (slot = 0; slot < 2; slot++)
-			zrt_boot_slot(flash, &tag, slot);
+			zrt_boot_slot(&tag, slot);
 	}
 
 	return CMD_RET_FAILURE;

@@ -14,10 +14,8 @@
  * are written directly.
  */
 
-#include <dm.h>
 #include <log.h>
 #include <mapmem.h>
-#include <spi_flash.h>
 #include <vsprintf.h>
 #include <asm/io.h>
 #include <linux/bitops.h>
@@ -692,7 +690,7 @@ static void zrt_start_core_t31(const struct zrt_blob *fw)
 	mdelay(3);
 }
 
-int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
+int zrt_fast_start(struct zrt_tag *tag)
 {
 	void *buf = map_sysmem(CONFIG_XBURST_ZRT_TAG_ADDR, 0);
 	const struct zrt_sensor *sensor = tag->sensor;
@@ -722,8 +720,8 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 	else
 		return -EPROTONOSUPPORT;
 
-	ret = spi_flash_read_dm(flash, CONFIG_XBURST_ZRT_TAG_OFFSET + tag->area,
-				ZRT_FW_MAX + ZRT_SETTING_MAX, buf + tag->area);
+	ret = zrt_flash_read(CONFIG_XBURST_ZRT_TAG_OFFSET + tag->area,
+			     ZRT_FW_MAX + ZRT_SETTING_MAX, buf + tag->area);
 	if (ret)
 		return ret;
 

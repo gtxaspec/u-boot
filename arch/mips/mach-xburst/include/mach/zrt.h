@@ -11,20 +11,29 @@
 #include <linux/types.h>
 
 struct legacy_img_hdr;
-struct udevice;
 
 /**
- * zrt_read_tag() - read the tag from the SPI NOR and parse it
- * @flashp: set to the flash device
+ * zrt_flash_read() - read from the boot flash
+ * @offs: flash offset
+ * @len: number of bytes
+ * @buf: destination
+ *
+ * On NAND, blocks that are marked bad are skipped.
+ *
+ * Return: 0 or a negative error
+ */
+int zrt_flash_read(u32 offs, size_t len, void *buf);
+
+/**
+ * zrt_read_tag() - read the tag from the boot flash and parse it
  * @tag: result; its pointers point into the copy of the tag kept at
  *	CONFIG_XBURST_ZRT_TAG_ADDR, where the kernel looks for it too
  * Return: 0 or a negative error
  */
-int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag);
+int zrt_read_tag(struct zrt_tag *tag);
 
 /**
  * zrt_fast_start() - power the sensor and start the RISC-V firmware
- * @flash: flash device
  * @tag: parsed tag; the fast-start flags are set
  *
  * A failure is not fatal: the kernel then brings the sensor up by itself.
@@ -32,9 +41,9 @@ int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag);
  * Return: 0 when the sensor was handed over or programmed, or a negative error
  */
 #if CONFIG_IS_ENABLED(XBURST_ZRT_FAST_START)
-int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag);
+int zrt_fast_start(struct zrt_tag *tag);
 #else
-static inline int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
+static inline int zrt_fast_start(struct zrt_tag *tag)
 {
 	return -ENOSYS;
 }
@@ -53,24 +62,21 @@ static inline void zrt_fast_start_handover(void)
 
 /**
  * zrt_load_rootfs() - read and unpack a root filesystem
- * @flash: flash device
  * @img: its extent
  * @packed: set to the archive's size in flash
  * @unpacked: set to its size at CONFIG_XBURST_ZRT_RAMDISK_ADDR
  * Return: 0 or a negative error
  */
-int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
-		    size_t *packed, size_t *unpacked);
+int zrt_load_rootfs(const struct zrt_image *img, size_t *packed,
+		    size_t *unpacked);
 
 /**
  * zrt_load_kernel() - read a kernel uImage, as it is in flash
- * @flash: flash device
  * @img: its extent
  * @hdrp: set to the image, at CONFIG_XBURST_ZRT_KERNEL_STAGE_ADDR
  * Return: 0 or a negative error
  */
-int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img,
-		    struct legacy_img_hdr **hdrp);
+int zrt_load_kernel(const struct zrt_image *img, struct legacy_img_hdr **hdrp);
 
 /**
  * zrt_kernel_is_jzlzma() - tell a JZLZMA kernel from a real LZ4 one

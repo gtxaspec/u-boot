@@ -75,5 +75,6 @@
 #define T23_CLK_CE_I2ST		56
 #define T23_CLK_CE_I2SR		57
 #define T23_CLK_VPU		58
+#define T23_CLK_IVDC		59
 
 #endif /* __DT_BINDINGS_CLOCK_T23_CGU_H__ */

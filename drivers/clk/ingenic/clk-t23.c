@@ -23,7 +23,7 @@
 #include <linux/delay.h>
 #include <dt-bindings/clock/ingenic,t23-cgu.h>
 
-#define T23_CLK_COUNT		(T23_CLK_VPU + 1)
+#define T23_CLK_COUNT		(T23_CLK_IVDC + 1)
 
 /*
  * CPM is at physical 0x10000000; access it through the uncached MIPS
@@ -96,13 +96,14 @@ static const struct t23_clk_desc t23_clks[T23_CLK_COUNT] = {
 	 * selector already agrees. Parents only; rates stay the OS's
 	 * business.
 	 */
-	[T23_CLK_VPU]  = { CPM_AVPUCDR, 29, 28, 27, NO_GATE, 0 },
+	[T23_CLK_VPU]  = { CPM_AVPUCDR, 29, 28, 27, CPM_CLKGR1, 0 },
 	[T23_CLK_ISP]  = { CPM_ISPCDR, 29, 28, 27, NO_GATE, 0 },
 	[T23_CLK_CIM]  = { CPM_CIMCDR, 29, 28, 27, NO_GATE, 0 },
 	[T23_CLK_UART1] = { 0, 0, 0, 0, CPM_CLKGR0, 15 },
 	[T23_CLK_OTG]  = { 0, 0, 0, 0, CPM_CLKGR0, 3 },
 	[T23_CLK_TCU]  = { 0, 0, 0, 0, CPM_CLKGR0, 30 },
 	[T23_CLK_OST]  = { 0, 0, 0, 0, CPM_CLKGR1, 11 },
+	[T23_CLK_IVDC] = { 0, 0, 0, 0, CPM_CLKGR1, 3 },
 };
 
 struct t23_cgu_priv {

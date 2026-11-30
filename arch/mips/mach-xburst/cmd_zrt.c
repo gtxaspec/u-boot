@@ -80,6 +80,8 @@ static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
 	if (ret)
 		return ret;
 
+	zrt_fast_start_handover();
+
 	return run_commandf("bootm %lx", addr);
 }
 

@@ -60,8 +60,9 @@ struct zrt_image {
  * @backup: ZRT_BACKUP_* bits
  * @sensor: sensor init segment, NULL when missing
  * @ae_table: start exposure table segment, NULL when missing
- * @riscv_fw: 0 when the RISC-V firmware was started, else -1
+ * @riscv_fw: -1 when the RISC-V firmware was unusable or not looked at
  * @sensor_setting_fw: 0 when the sensor settings were good, else -1
+ * @sensor_i2c_error: -1 when the loader failed to program the sensor
  */
 struct zrt_tag {
 	u32 area;
@@ -76,6 +77,7 @@ struct zrt_tag {
 	const void *ae_table;
 	int riscv_fw;
 	int sensor_setting_fw;
+	int sensor_i2c_error;
 };
 
 /**
@@ -100,11 +102,11 @@ int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag);
 /**
  * zrt_fast_start() - power the sensor and start the RISC-V firmware
  * @flash: flash device
- * @tag: parsed tag; riscv_fw and sensor_setting_fw are set
+ * @tag: parsed tag; the fast-start flags are set
  *
  * A failure is not fatal: the kernel then brings the sensor up by itself.
  *
- * Return: 0 when the firmware runs, or a negative error
+ * Return: 0 when the sensor was handed over or programmed, or a negative error
  */
 #if CONFIG_IS_ENABLED(XBURST_ZRT_FAST_START)
 int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag);
@@ -112,6 +114,17 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag);
 static inline int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 {
 	return -ENOSYS;
+}
+#endif
+
+/**
+ * zrt_fast_start_handover() - last fast-start step before the kernel runs
+ */
+#if CONFIG_IS_ENABLED(XBURST_ZRT_FAST_START)
+void zrt_fast_start_handover(void);
+#else
+static inline void zrt_fast_start_handover(void)
+{
 }
 #endif
 

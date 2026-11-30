@@ -43,6 +43,11 @@ int spl_start_uboot(void)
 	return zrt_want_uboot;
 }
 
+void spl_board_prepare_for_linux(void)
+{
+	zrt_fast_start_handover();
+}
+
 void spl_mips_linux_legacy_args(int *argc, char ***argv)
 {
 	*argc = zrt_argc;

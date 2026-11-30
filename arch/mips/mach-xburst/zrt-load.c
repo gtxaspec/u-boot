@@ -149,7 +149,7 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 	char *args;
 	int len;
 
-	args = malloc(strlen(tag->cmdline) + strlen(tag->env) + 160);
+	args = malloc(strlen(tag->cmdline) + strlen(tag->env) + 192);
 	if (!args)
 		return NULL;
 
@@ -159,8 +159,13 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 		      slot ? " os2_flag=1" : "");
 	/* The kernel's ISP driver takes silence as "the fast start ran" */
 	if (tag->backup || tag->riscv_fw || tag->sensor_setting_fw)
-		sprintf(args + len, " tagbk=%u riscv_fw=%d sensor_setting_fw=%d",
-			tag->backup, tag->riscv_fw, tag->sensor_setting_fw);
+		len += sprintf(args + len,
+			       " tagbk=%u riscv_fw=%d sensor_setting_fw=%d",
+			       tag->backup, tag->riscv_fw,
+			       tag->sensor_setting_fw);
+	if (IS_ENABLED(CONFIG_SOC_T23))
+		sprintf(args + len, " sensor_i2c_error=%d",
+			tag->sensor_i2c_error);
 
 	return args;
 }

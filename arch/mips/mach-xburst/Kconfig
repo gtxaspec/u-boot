@@ -263,7 +263,7 @@ config XBURST_LZMA
 
 config XBURST_ZRT
 	bool "Ingenic Zeratul fast-boot tag"
-	depends on SOC_T31
+	depends on SOC_T31 || SOC_T23
 	help
 	  Zeratul firmware keeps a "tag" partition after the bootloader that
 	  names the kernel and root filesystem to boot, carries the kernel

@@ -4,8 +4,8 @@
  *
  * The tag names a kernel and a root filesystem on the SPI NOR and carries the
  * kernel command line. The kernel is a legacy uImage. The root filesystem is
- * an lzop-compressed cpio archive that the loader, not the kernel, unpacks
- * and passes as rd_start/rd_size.
+ * a compressed cpio archive (lzop, or JZLZMA where the SoC has the engine)
+ * that the loader, not the kernel, unpacks and passes as rd_start/rd_size.
  */
 
 #include <command.h>
@@ -15,10 +15,12 @@
 #include <malloc.h>
 #include <mapmem.h>
 #include <spi_flash.h>
+#include <u-boot/crc.h>
 #include <vsprintf.h>
 #include <asm/unaligned.h>
 #include <linux/lzo.h>
 #include <linux/sizes.h>
+#include <mach/lzma.h>
 #include <mach/zrt.h>
 
 static const u8 lzop_magic[] = { 0x89, 'L', 'Z', 'O' };
@@ -53,23 +55,57 @@ static int zrt_read_tag(struct udevice **flashp, void **bufp,
 	return 0;
 }
 
+/*
+ * JZLZMA root filesystems come in the vendor's mark_rootfs wrapper: unpacked
+ * size, packed size, then the legacy image magic.
+ */
+struct zrt_jz_rootfs {
+	__le32 unpacked;
+	__le32 packed;
+	__le32 magic;
+};
+
+static int zrt_load_jz_rootfs(struct udevice *flash, const struct zrt_image *img,
+			      size_t *packed, size_t *unpacked)
+{
+	struct zrt_jz_rootfs *hdr = map_sysmem(CONFIG_XBURST_ZRT_ROOTFS_STAGE_ADDR,
+					       img->size);
+	void *dst = map_sysmem(CONFIG_XBURST_ZRT_RAMDISK_ADDR, 0);
+	int ret;
+
+	if (!IS_ENABLED(CONFIG_XBURST_LZMA))
+		return -ENOSYS;
+
+	*packed = le32_to_cpu(hdr->packed);
+	if (*packed > img->size - sizeof(*hdr))
+		return -EINVAL;
+	ret = spi_flash_read_dm(flash, img->offset + sizeof(*hdr), *packed, hdr);
+	if (ret)
+		return ret;
+
+	return xburst_lzma_decompress(hdr, *packed, dst, unpacked);
+}
+
 /* Unpack the root filesystem of one slot; gives its packed and unpacked sizes */
 static int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
 			   size_t *packed, size_t *unpacked)
 {
 	u8 *src = map_sysmem(CONFIG_XBURST_ZRT_ROOTFS_STAGE_ADDR, img->size);
 	u8 *dst = map_sysmem(CONFIG_XBURST_ZRT_RAMDISK_ADDR, 0);
+	struct zrt_jz_rootfs *jz = (void *)src;
 	size_t len = img->size;
 	u32 mark;
 	int ret;
 
-	ret = spi_flash_read_dm(flash, img->offset, sizeof(mark), src);
+	ret = spi_flash_read_dm(flash, img->offset, sizeof(*jz), src);
 	if (ret)
 		return ret;
+	if (le32_to_cpu(jz->magic) == IH_MAGIC)
+		return zrt_load_jz_rootfs(flash, img, packed, unpacked);
 
 	/*
-	 * The vendor's mark_rootfs tool replaces the first magic word with the
-	 * archive's length, so only that much needs reading.
+	 * The vendor's mark_rootfs tool replaces the first magic word of an
+	 * lzop archive with its length, so only that much needs reading.
 	 */
 	if (memcmp(src, lzop_magic, sizeof(lzop_magic))) {
 		mark = ALIGN(get_unaligned_le32(src), SZ_4K);
@@ -92,7 +128,37 @@ static int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
 	return 0;
 }
 
-static int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img)
+/*
+ * Vendor uImages mark a JZLZMA kernel with the compression ID that mainline
+ * gives to LZ4. Unpack such a kernel in place at its load address and put an
+ * "uncompressed" header in front of it for bootm.
+ */
+static int zrt_unpack_jz_kernel(struct legacy_img_hdr *stage, ulong *addrp)
+{
+	ulong load = image_get_load(stage);
+	struct legacy_img_hdr *hdr = map_sysmem(load - sizeof(*hdr), 0);
+	void *dst = map_sysmem(load, 0);
+	size_t len;
+	int ret;
+
+	ret = xburst_lzma_decompress(stage + 1, image_get_data_size(stage), dst,
+				     &len);
+	if (ret)
+		return ret;
+
+	memcpy(hdr, stage, sizeof(*hdr));
+	image_set_comp(hdr, IH_COMP_NONE);
+	image_set_size(hdr, len);
+	image_set_dcrc(hdr, crc32(0, dst, len));
+	image_set_hcrc(hdr, 0);
+	image_set_hcrc(hdr, crc32(0, (u8 *)hdr, sizeof(*hdr)));
+	*addrp = load - sizeof(*hdr);
+
+	return 0;
+}
+
+static int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img,
+			   ulong *addrp)
 {
 	struct legacy_img_hdr *hdr = map_sysmem(CONFIG_XBURST_ZRT_KERNEL_STAGE_ADDR,
 						 img->size);
@@ -109,7 +175,17 @@ static int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img)
 	if (len > img->size - sizeof(*hdr))
 		return -EINVAL;
 
-	return spi_flash_read_dm(flash, img->offset + sizeof(*hdr), len, hdr + 1);
+	ret = spi_flash_read_dm(flash, img->offset + sizeof(*hdr), len, hdr + 1);
+	if (ret)
+		return ret;
+
+	*addrp = CONFIG_XBURST_ZRT_KERNEL_STAGE_ADDR;
+	if (IS_ENABLED(CONFIG_XBURST_LZMA) &&
+	    image_get_comp(hdr) == IH_COMP_LZ4 &&
+	    get_unaligned_le32(hdr + 1) != LZ4F_MAGIC)
+		return zrt_unpack_jz_kernel(hdr, addrp);
+
+	return 0;
 }
 
 static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
@@ -118,6 +194,7 @@ static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
 	const struct zrt_image *kernel = slot ? &tag->kernel2 : &tag->kernel;
 	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
 	size_t packed, unpacked;
+	ulong addr;
 	char *args;
 	int len, ret;
 
@@ -129,7 +206,7 @@ static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
 		printf("zrt: rootfs error: %d\n", ret);
 		return ret;
 	}
-	ret = zrt_load_kernel(flash, kernel);
+	ret = zrt_load_kernel(flash, kernel, &addr);
 	if (ret) {
 		printf("zrt: uImage error: %d\n", ret);
 		return ret;
@@ -153,7 +230,7 @@ static int zrt_boot_slot(struct udevice *flash, const struct zrt_tag *tag,
 	if (ret)
 		return ret;
 
-	return run_commandf("bootm %x", CONFIG_XBURST_ZRT_KERNEL_STAGE_ADDR);
+	return run_commandf("bootm %lx", addr);
 }
 
 static int do_zrt_info(struct cmd_tbl *cmdtp, int flag, int argc,

@@ -154,6 +154,18 @@
 		status = "disabled";
 	};
 
+	/*
+	 * Hardware LZMA decompressor. It sits in the IVDC block's address
+	 * range, runs from the VPU and IVDC clocks, and the IVDC has to
+	 * release it.
+	 */
+	lzma: decompressor@132f0000 {
+		compatible = "ingenic,t23-lzma";
+		reg = <0x132f0000 0x1000>, <0x13200000 0x100>;
+		reg-names = "lzma", "ivdc";
+		clocks = <&cgu T23_CLK_VPU>, <&cgu T23_CLK_IVDC>;
+	};
+
 	msc0: mmc@13450000 {
 		compatible = "ingenic,t31-mmc";
 		reg = <0x13450000 0x1000>;

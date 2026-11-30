@@ -32,6 +32,7 @@ ifndef CONFIG_XPL_BUILD
 obj-y				+= efuse.o
 obj-$(CONFIG_SET_DFU_ALT_INFO)	+= dfu.o
 obj-$(CONFIG_XBURST_MAC_FROM_EFUSE)	+= ethaddr.o
+obj-$(CONFIG_XBURST_LZMA)	+= lzma.o
 obj-$(CONFIG_XBURST_ZRT)		+= zrt.o
 obj-$(CONFIG_CMD_ZRT)		+= cmd_zrt.o
 endif

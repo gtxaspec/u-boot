@@ -70,6 +70,23 @@ config PWM_EXYNOS
 	  used. It provides 5 channels which can be independently
 	  programmed. Channel 4 (the last) is normally used as a timer.
 
+config PWM_JZ4740
+	bool "Enable support for the Ingenic TCU PWM"
+	depends on ARCH_XBURST
+	help
+	  The channels of the timer/counter unit (TCU) of Ingenic SoCs can
+	  each drive a PWM output with a programmable period, duty cycle and
+	  polarity from a 16-bit counter. The Ingenic T23 and T31, which
+	  have four channels, are supported.
+
+config SPL_PWM_JZ4740
+	bool "Enable support for the Ingenic TCU PWM in SPL"
+	depends on SPL_DM_PWM && ARCH_XBURST
+	help
+	  Enable the driver for the PWM outputs of the timer/counter unit
+	  (TCU) of Ingenic SoCs in SPL. Without a clock driver in SPL it
+	  takes the TCU to be clocked and its EXTAL input to be 24 MHz.
+
 config PWM_MESON
 	bool "Enable support for Amlogic Meson SoCs PWM"
 	help

@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pwm/ingenic,t31-pwm.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T23 and T31 TCU PWM outputs
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description: |
+  The four channels of the timer/counter unit (TCU) of the Ingenic T23 and
+  T31 can each drive a PWM output. The node is the "pwm" child of the TCU
+  node of the Linux binding, dts/upstream/Bindings/timer/ingenic,tcu.yaml,
+  and this document only says where drivers/pwm/pwm-jz4740.c departs from
+  it:
+
+  - "ingenic,t23-pwm" and "ingenic,t31-pwm" are added in front of
+    "ingenic,jz4740-pwm". U-Boot binds on them only: they tell it that
+    there are four channels and not the eight of the JZ4740.
+
+  - U-Boot has no clock provider for the TCU, so the "clocks" of the child
+    (the per-channel "timerN" clocks) are not read and can be left out.
+    The driver takes the "tcu" and "ext" clocks of the TCU node itself,
+    which that binding requires anyway, and counts "ext" through the
+    channel's own prescaler.
+
+  - "ingenic,pwm-channels-mask" in the TCU node is obeyed where present.
+    Absent, every channel can be a PWM: U-Boot keeps no channel for a
+    system timer, where Linux keeps channels 0 and 1.
+
+  The first cell of a PWM specifier is the channel; channel n is the output
+  PWMn, whose pin is one of the "pwmN" groups of the pin controller.
+
+properties:
+  compatible:
+    items:
+      - enum:
+          - ingenic,t23-pwm
+          - ingenic,t31-pwm
+      - const: ingenic,jz4740-pwm
+
+  reg:
+    maxItems: 1
+
+  "#pwm-cells":
+    const: 3
+
+required:
+  - compatible
+  - reg
+  - "#pwm-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t31-cgu.h>
+
+    timer@10002000 {
+        compatible = "ingenic,t31-tcu", "ingenic,jz4760-tcu", "simple-mfd";
+        reg = <0x10002000 0x1000>;
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges = <0x0 0x10002000 0x1000>;
+
+        clocks = <&cgu T31_CLK_RTCLK>, <&cgu T31_CLK_EXCLK>,
+                 <&cgu T31_CLK_PCLK>, <&cgu T31_CLK_TCU>;
+        clock-names = "rtc", "ext", "pclk", "tcu";
+
+        pwm@40 {
+            compatible = "ingenic,t31-pwm", "ingenic,jz4740-pwm";
+            reg = <0x40 0x80>;
+            #pwm-cells = <3>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&pins_pwm0>;
+        };
+    };

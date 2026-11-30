@@ -127,6 +127,8 @@ u32 spl_boot_device(void)
 	/* MSC/SD cold-boot loads U-Boot from the SD via the SPL MMC path. */
 	if (IS_ENABLED(CONFIG_SPL_MMC))
 		return BOOT_DEVICE_MMC1;
+	if (IS_ENABLED(CONFIG_SPL_XBURST1_SFC_NAND_BOOT))
+		return BOOT_DEVICE_NAND;
 
 	return BOOT_DEVICE_SPI;
 }

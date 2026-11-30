@@ -7,8 +7,9 @@
  * model off dtoc-baked platdata (TPL_OF_PLATDATA, no libfdt) whose UCLASS_RAM
  * probe brings up PLL + DDR (the shared Innophy ddr_t31.c or DWC ddr_t20.c).
  * With DDR alive the tail depends on the boot medium:
- *   - NOR (cold boot): load the DRAM-resident SPL from SPI-NOR and jump to it;
- *     the SPL runs the full DM scan and loads U-Boot proper, no size ceiling.
+ *   - NOR or NAND (cold boot): load the DRAM-resident SPL from the SPI flash
+ *     and jump to it; the SPL runs the full DM scan and loads U-Boot proper,
+ *     no size ceiling.
  *   - USB: there is no on-flash SPL - return into the mask ROM's USB loop, and
  *     the ROM uploads U-Boot proper to DRAM directly.
  *
@@ -28,6 +29,7 @@
 #include <dm.h>
 #include <hang.h>
 #include <init.h>
+#include <nand.h>
 #include <ram.h>
 #include <spl.h>
 #include <asm/global_data.h>
@@ -104,7 +106,7 @@ void board_init_f(ulong dummy)
 	}
 
 	/*
-	 * NOR: DDR is alive. Read the SPL image from SPI-NOR into DRAM at its link
+	 * NOR or NAND: DDR is alive. Read the SPL image from flash into DRAM at its link
 	 * base and jump past its 0x800 boot header to the entry - exactly how the
 	 * mask ROM launched this TPL. The SPL then runs the full DM scan from DRAM.
 	 * T30 loads through the uncached window and does not flush (dead L2 - see
@@ -117,7 +119,15 @@ void board_init_f(ulong dummy)
 		if (soc->uncached_load)
 			dst = (unsigned int *)(CONFIG_SPL_TEXT_BASE | 0x20000000);
 
-		soc->nor_read(soc->spl_nor_offs, dst, CONFIG_SPL_MAX_SIZE);
+		if (IS_ENABLED(CONFIG_SPL_XBURST1_SFC_NAND_BOOT)) {
+			nand_init();
+			if (nand_spl_load_image(soc->spl_nor_offs,
+						CONFIG_SPL_MAX_SIZE, dst))
+				hang();
+		} else {
+			soc->nor_read(soc->spl_nor_offs, dst,
+				      CONFIG_SPL_MAX_SIZE);
+		}
 		if (!soc->uncached_load)
 			flush_cache(CONFIG_SPL_TEXT_BASE, CONFIG_SPL_MAX_SIZE);
 		soc->puts("TPL: SPL loaded, jumping\n");

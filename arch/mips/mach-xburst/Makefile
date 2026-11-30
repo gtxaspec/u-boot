@@ -27,6 +27,9 @@ ifeq ($(CONFIG_SPL_BUILD),y)
 obj-$(CONFIG_XBURST2_L2_128K)	+= l2.o
 endif
 
+# The T23/T31 SPI-NAND reader, for the TPL (to fetch the SPL) and the SPL.
+obj-$(CONFIG_XPL_BUILD)		+= $(if $(CONFIG_SPL_XBURST1_SFC_NAND_BOOT),sfc-nand.o)
+
 # U-Boot proper only (these hook misc_init_r / board_late_init, not the SPL).
 ifndef CONFIG_XPL_BUILD
 obj-y				+= efuse.o

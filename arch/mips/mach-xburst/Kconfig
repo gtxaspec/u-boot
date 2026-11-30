@@ -252,6 +252,24 @@ config XBURST_MAC_FROM_EFUSE
 	  the bootloader and the running system present the same MAC address.
 	  An unfused part falls back to a random MAC.
 
+config SPL_XBURST1_SFC_NAND_BOOT
+	bool "Boot from SPI NAND on the SFC (T23, T31)"
+	depends on (SOC_T23 || SOC_T31) && SPL && TPL
+	select SPL_NAND_SUPPORT
+	help
+	  Build the boot chain for a board whose boot flash is a SPI NAND:
+	  the boot header tells the ROM so, the TPL fetches the SPL from the
+	  NAND and the SPL loads U-Boot from CONFIG_SYS_NAND_U_BOOT_OFFS
+	  through the generic NAND loader. Bad blocks are skipped.
+
+# The generic definition of this option is only offered with MTD_RAW_NAND.
+config SYS_NAND_U_BOOT_OFFS
+	hex "Location in NAND to read U-Boot from"
+	depends on SPL_XBURST1_SFC_NAND_BOOT
+	default 0x18000
+	help
+	  Offset from the start of the SPI NAND where U-Boot is loaded from.
+
 config XBURST_LZMA
 	bool "Ingenic hardware LZMA decompressor"
 	depends on SOC_T23

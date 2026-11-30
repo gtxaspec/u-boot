@@ -18,8 +18,8 @@ Description
 -----------
 
 The *zrt* command works with the tag partition of Ingenic Zeratul firmware
-(see :doc:`../../board/ingenic/zeratul`). The tag is read from the SPI flash at
-CONFIG_XBURST_ZRT_TAG_OFFSET.
+(see :doc:`../../board/ingenic/zeratul`). The tag is read from the boot flash,
+SPI NOR or SPI NAND, at CONFIG_XBURST_ZRT_TAG_OFFSET.
 
 zrt info
     shows what the tag says about booting: the size of its segment area, which

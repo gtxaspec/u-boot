@@ -49,7 +49,7 @@ Booting
 -------
 
 ``zrt boot`` (see :doc:`../../usage/cmd/zrt`) boots the tag's system from the
-U-Boot prompt.
+U-Boot prompt, from SPI NOR or SPI NAND.
 
 With CONFIG_SPL_XBURST_ZRT the SPL does the same and never starts U-Boot
 (:doc:`../../develop/falcon`). U-Boot is loaded as usual when the tag or the
@@ -66,16 +66,35 @@ ISP driver what was done.
 Building
 --------
 
-The ``isvp_t31l_zrt``, ``isvp_t31x_zrt`` and ``isvp_t23zn_zrt`` defconfigs
-build SPI NOR images for this flash layout:
+These defconfigs build Zeratul images:
+
+=======================  ==========  ==========
+Defconfig                Boot flash  Tag offset
+=======================  ==========  ==========
+``isvp_t31l_zrt``        SPI NOR     0x80000
+``isvp_t31x_zrt``        SPI NOR     0x80000
+``isvp_t23zn_zrt``       SPI NOR     0x80000
+``isvp_t31x_zrt_nand``   SPI NAND    0x100000
+``isvp_t23zn_zrt_nand``  SPI NAND    0x100000
+=======================  ==========  ==========
+
+The tag offset is CONFIG_XBURST_ZRT_TAG_OFFSET.
+
+On SPI NOR the flash layout is:
 
 ==========  ======  ====================================================
 Offset      Size    Content
 ==========  ======  ====================================================
 0x000000    448 K   TPL, SPL and U-Boot (``u-boot-with-tpl-lzma.bin``)
 0x070000    64 K    U-Boot environment
-0x080000    352 K   tag (CONFIG_XBURST_ZRT_TAG_OFFSET)
+0x080000    352 K   tag
 ==========  ======  ====================================================
+
+On SPI NAND the loader has the first megabyte and the tag follows it, where
+vendor firmware has it too. The U-Boot environment is a UBI volume. Everything
+is read with bad blocks skipped: a block that carries a bad-block marker is
+passed over and the data continues in the next one, so the images have to be
+written the same way.
 
 The kernel and root filesystem go wherever the tag's BTIF segment says. The
 SPL of these builds is linked high in RAM (CONFIG_SPL_TEXT_BASE), clear of the

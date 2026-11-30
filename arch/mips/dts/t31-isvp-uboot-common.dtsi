@@ -22,6 +22,16 @@
  * boot and U-Boot pre-reloc, absent from the minimal TPL).
  */
 
+/*
+ * Where U-Boot proper sits in the NOR image. This file is also compiled for
+ * builds that have no such image and do not set the option.
+ */
+#ifdef CONFIG_SYS_SPI_U_BOOT_OFFS
+#define ISVP_NOR_U_BOOT_OFFS	CONFIG_SYS_SPI_U_BOOT_OFFS
+#else
+#define ISVP_NOR_U_BOOT_OFFS	0x18000
+#endif
+
 / {
 	binman: binman {
 		multiple-images;
@@ -96,7 +106,7 @@
 
 		u-boot {
 			type = "blob";
-			offset = <0x18000>;
+			offset = <ISVP_NOR_U_BOOT_OFFS>;
 			filename = "u-boot-lzma.img";
 		};
 	};

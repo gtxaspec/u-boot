@@ -47,24 +47,24 @@
  */
 #if IS_ENABLED(CONFIG_SOC_T23)
 #define CIMCDR_SRC		(1 << 30)	/* MPLL */
+#define ZRT_SENSOR_POWER_GPIO	(-1)
+#define ZRT_SENSOR_RESET_GPIO	18	/* PA18 */
 #define CPM_MCLK_PLL		REG(0xb0000014)
 #define SADC_CLK		REG(0xb0070020)
 #define ZRT_STATE		0xa3f10000
 #define ZRT_PARAM		0xa3f18000
 #define ZRT_FW_MAX		0x1a000
 #define ZRT_SETTING_MAX		0x2e000
-#define ZRT_AE_TABLE		0x164
-#define ZRT_SENSOR_REGS		0x54
 #else
 #define CIMCDR_SRC		(2 << 30)	/* VPLL */
+#define ZRT_SENSOR_POWER_GPIO	CONFIG_XBURST_ZRT_SENSOR_POWER_GPIO
+#define ZRT_SENSOR_RESET_GPIO	CONFIG_XBURST_ZRT_SENSOR_RESET_GPIO
 #define CPM_MCLK_PLL		REG(0xb00000e0)
 #define SADC_CLK		REG(0xb0070028)
 #define ZRT_STATE		0xa3700000
 #define ZRT_PARAM		0xa3704000
 #define ZRT_FW_MAX		0x20000
 #define ZRT_SETTING_MAX		0x28000
-#define ZRT_AE_TABLE		0x3c
-#define ZRT_SENSOR_REGS		0x20
 #endif
 
 #define GPIO_PORT(port)		(0xb0010000 + (port) * 0x1000)
@@ -79,6 +79,7 @@
 #define GPIO_PUENC		0x118
 #define GPIO_PDENC		0x128
 #define GPIO_I2C0		(BIT(12) | BIT(13))	/* PA12/13, function 1 */
+#define GPIO_I2C1		(BIT(16) | BIT(17))	/* PA16/17, function 2 */
 #define GPIO_MCLK		BIT(15)		/* PA15, function 1 */
 
 #define TCU_TESR		REG(0xb0002014)
@@ -146,7 +147,28 @@
 /* T23: the tag format's version string, in the head segment */
 #define ZRT_TAG_VERSION		0x800
 
-/* Sensor segment; the T23 adds the bus number and a power-up sequence */
+/**
+ * struct zrt_layout - what moved between tag format versions
+ * @sensor_regs: offset of the register list in the sensor segment
+ * @ae_table: offset of the exposure tables in their segment
+ * @power_seq: the sensor segment describes the power-up (T23 "V4"); without
+ *	it the loader pulses a fixed reset pin
+ * @both_i2c: set up I2C1 as well as I2C0
+ */
+struct zrt_layout {
+	u16 sensor_regs;
+	u16 ae_table;
+	bool power_seq;
+	bool both_i2c;
+};
+
+static const struct zrt_layout zrt_layout_t31 = { 0x20, 0x3c };
+static const struct zrt_layout zrt_layout_t23_v1 = { 0x24, 0x160, false, true };
+static const struct zrt_layout zrt_layout_t23_v4 = { 0x54, 0x164, true };
+
+static const struct zrt_layout *zrt_layout;
+
+/* Sensor segment; the T23 adds the bus number and, from "V4", a power-up */
 struct zrt_sensor {
 	u32 head;
 	s32 len;
@@ -216,7 +238,7 @@ struct zrt_ae_table {
 #endif
 };
 
-/* Day entries, then night entries, at ZRT_AE_TABLE */
+/* Day entries, then night entries, at the layout's ae_table offset */
 struct zrt_ev {
 	u32 mv;
 	u32 ev;
@@ -295,8 +317,10 @@ static void zrt_i2c_init(int bus)
 	void __iomem *base = REG(I2C_BASE(bus));
 	u32 val;
 
-	if (!bus)
+	if (bus == 0)
 		zrt_gpio_function(0, 1, GPIO_I2C0);
+	else if (bus == 1)
+		zrt_gpio_function(0, 2, GPIO_I2C1);
 	clrbits_le32(CPM_CLKGR0, CLKGR0_I2C0 << bus);
 
 	clrbits_le32(base + I2C_CTRL, 0x28);
@@ -368,13 +392,14 @@ static void zrt_pin_pulse(const struct zrt_pin_pulse *pulse)
 /* Program the sensor from the tag's register list, as the firmware would */
 static int zrt_sensor_program(const struct zrt_sensor *sensor)
 {
-	const struct zrt_regval *rv = (const void *)sensor + ZRT_SENSOR_REGS;
+	const struct zrt_regval *rv = (const void *)sensor +
+				      zrt_layout->sensor_regs;
 	int bus = zrt_sensor_bus(sensor);
 	u8 buf[4];
 	int n, ret;
 
 #if IS_ENABLED(CONFIG_SOC_T23)
-	if (sensor->power_enable) {
+	if (zrt_layout->power_seq && sensor->power_enable) {
 		zrt_pin_pulse(sensor->reset_first ? &sensor->reset : &sensor->pwdn);
 		mdelay(sensor->interval_ms);
 		zrt_pin_pulse(sensor->reset_first ? &sensor->pwdn : &sensor->reset);
@@ -409,18 +434,24 @@ static void zrt_sensor_power(const struct zrt_sensor *sensor)
 	zrt_gpio_function(0, 1, GPIO_MCLK);
 	zrt_set_mclk(sensor->mclk);
 
-#if IS_ENABLED(CONFIG_SOC_T31)
-	/* T31 tags do not describe the power-up; T23 firmware does its own */
-	zrt_gpio_out(CONFIG_XBURST_ZRT_SENSOR_POWER_GPIO, true);
-	mdelay(1);
-	zrt_gpio_out(CONFIG_XBURST_ZRT_SENSOR_RESET_GPIO, false);
-	mdelay(2);
-	zrt_gpio_out(CONFIG_XBURST_ZRT_SENSOR_RESET_GPIO, true);
-	mdelay(1);
-#endif
+	/* Where the tag does not describe the power-up, the pins are fixed */
+	if (!zrt_layout->power_seq) {
+		zrt_gpio_out(ZRT_SENSOR_POWER_GPIO, true);
+		if (ZRT_SENSOR_POWER_GPIO >= 0)
+			mdelay(1);
+		zrt_gpio_out(ZRT_SENSOR_RESET_GPIO, false);
+		mdelay(2);
+		zrt_gpio_out(ZRT_SENSOR_RESET_GPIO, true);
+		mdelay(1);
+	}
 
 	/* The firmware talks to the sensor over I2C but sets nothing up */
-	zrt_i2c_init(zrt_sensor_bus(sensor));
+	if (zrt_layout->both_i2c) {
+		zrt_i2c_init(0);
+		zrt_i2c_init(1);
+	} else {
+		zrt_i2c_init(zrt_sensor_bus(sensor));
+	}
 }
 
 /* One conversion of the light sensor on AUX0, in mV */
@@ -560,7 +591,7 @@ static void zrt_set_white_light(const struct zrt_light *light, bool on)
 /* The first exposure for a light level: tables of (below this mV, EV) */
 static u32 zrt_start_ev(const struct zrt_ae_table *ae, u32 mv, bool night)
 {
-	const struct zrt_ev *table = (const void *)ae + ZRT_AE_TABLE;
+	const struct zrt_ev *table = (const void *)ae + zrt_layout->ae_table;
 	int first = night ? ae->len_day : 0;
 	int count = night ? ae->len_night : ae->len_day;
 	int i;
@@ -678,11 +709,16 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 
 	/*
 	 * T23 tags changed layout with every loader generation, and reading
-	 * one wrongly means driving arbitrary pins. Only the SDK's current
-	 * format, which names itself, is taken.
+	 * one wrongly means driving arbitrary pins. Only the SDK formats,
+	 * which name themselves, are taken.
 	 */
-	if (IS_ENABLED(CONFIG_SOC_T23) &&
-	    strncmp(buf + ZRT_TAG_VERSION, "V4.", 3))
+	if (!IS_ENABLED(CONFIG_SOC_T23))
+		zrt_layout = &zrt_layout_t31;
+	else if (!strncmp(buf + ZRT_TAG_VERSION, "V4.", 3))
+		zrt_layout = &zrt_layout_t23_v4;
+	else if (!strncmp(buf + ZRT_TAG_VERSION, "V1.", 3))
+		zrt_layout = &zrt_layout_t23_v1;
+	else
 		return -EPROTONOSUPPORT;
 
 	ret = spi_flash_read_dm(flash, CONFIG_XBURST_ZRT_TAG_OFFSET + tag->area,

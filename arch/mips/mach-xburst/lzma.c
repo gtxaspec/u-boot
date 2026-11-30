@@ -30,6 +30,10 @@
 /* On the T23 the engine lives inside the IVDC block, which must release it */
 #define IVDC_LZMA_EN		0x5c
 
+#define CPM_CLKGR1		((void __iomem *)0xb0000028)
+#define CLKGR1_VPU		BIT(0)
+#define CLKGR1_IVDC		BIT(3)
+
 #define LZMA_TIMEOUT_CYCLES	0x4fffffff
 #define LZMA_POLL_US		3000000
 
@@ -94,12 +98,17 @@ static int xburst_lzma_probe(struct udevice *dev)
 	if (!priv->base || !ivdc)
 		return -EINVAL;
 
-	ret = clk_get_bulk(dev, &clks);
-	if (ret)
-		return ret;
-	ret = clk_enable_bulk(&clks);
-	if (ret)
-		return ret;
+	if (CONFIG_IS_ENABLED(CLK)) {
+		ret = clk_get_bulk(dev, &clks);
+		if (ret)
+			return ret;
+		ret = clk_enable_bulk(&clks);
+		if (ret)
+			return ret;
+	} else {
+		/* SPL runs without the clock driver: open both gates by hand */
+		clrbits_le32(CPM_CLKGR1, CLKGR1_VPU | CLKGR1_IVDC);
+	}
 
 	writel(1, ivdc + IVDC_LZMA_EN);
 

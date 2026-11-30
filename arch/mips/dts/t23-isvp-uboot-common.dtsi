@@ -140,6 +140,9 @@
 &gpc { bootph-pre-ram; bootph-some-ram; };
 &gpd { bootph-pre-ram; bootph-some-ram; };
 &uart1 { bootph-pre-ram; bootph-some-ram; };
+#if defined(CONFIG_SPL_XBURST_LZMA)
+&lzma { bootph-pre-ram; };
+#endif
 
 #if defined(CONFIG_SPL_MMC)
 /*

@@ -261,6 +261,15 @@ config XBURST_LZMA
 	  containers (a bit-packed LZMA variant no software library here
 	  reads). Vendor kernels and root filesystems are shipped in it.
 
+config SPL_XBURST_LZMA
+	bool "Ingenic hardware LZMA decompressor in SPL"
+	depends on XBURST_LZMA && SPL_DM
+	select SPL_DRIVERS_MISC
+	select SPL_MISC
+	help
+	  Lets SPL unpack JZLZMA kernels and root filesystems, as falcon mode
+	  for Zeratul needs on the T23.
+
 config XBURST_ZRT
 	bool "Ingenic Zeratul fast-boot tag"
 	depends on SOC_T31 || SOC_T23

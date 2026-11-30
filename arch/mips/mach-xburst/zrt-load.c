@@ -69,7 +69,7 @@ static int zrt_load_jz_rootfs(struct udevice *flash, const struct zrt_image *img
 	void *dst = map_sysmem(CONFIG_XBURST_ZRT_RAMDISK_ADDR, 0);
 	int ret;
 
-	if (!IS_ENABLED(CONFIG_XBURST_LZMA))
+	if (!CONFIG_IS_ENABLED(XBURST_LZMA))
 		return -ENOSYS;
 
 	*packed = le32_to_cpu(hdr->packed);
@@ -147,7 +147,7 @@ int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img,
 
 bool zrt_kernel_is_jzlzma(const struct legacy_img_hdr *hdr)
 {
-	return IS_ENABLED(CONFIG_XBURST_LZMA) &&
+	return CONFIG_IS_ENABLED(XBURST_LZMA) &&
 	       image_get_comp(hdr) == IH_COMP_LZ4 &&
 	       get_unaligned_le32(hdr + 1) != LZ4F_MAGIC;
 }

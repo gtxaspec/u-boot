@@ -39,6 +39,7 @@ endif
 
 # Zeratul falcon mode: SPL proper only, the TPL just brings up DDR.
 ifeq ($(CONFIG_SPL_BUILD),y)
+obj-$(CONFIG_SPL_XBURST_LZMA)	+= lzma.o
 obj-$(CONFIG_SPL_XBURST_ZRT)	+= zrt.o zrt-load.o spl_zrt.o
 endif
 

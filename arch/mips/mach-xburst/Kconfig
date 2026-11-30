@@ -252,6 +252,15 @@ config XBURST_MAC_FROM_EFUSE
 	  the bootloader and the running system present the same MAC address.
 	  An unfused part falls back to a random MAC.
 
+config XBURST_ZRT
+	bool "Ingenic Zeratul fast-boot tag"
+	depends on SOC_T31
+	help
+	  Zeratul firmware keeps a "tag" partition after the bootloader that
+	  names the kernel and root filesystem to boot, carries the kernel
+	  command line, and holds the sensor and image-tuning data of the
+	  vendor's fast-boot scheme. Enable this to parse it.
+
 config XBURST2_L2_128K
 	bool "Give the L2 cache 128 KiB of the on-chip SRAM before U-Boot"
 	depends on SOC_T40 || SOC_T41 || SOC_A1

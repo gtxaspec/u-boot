@@ -179,6 +179,32 @@ static const struct ingenic_function txx_classic_functions[] = {
 	FUNC("mac",   txx_g_mac),
 };
 
+/* ---- T23/T31: the classic set plus the I2C buses ------------------- */
+static const int t31_i2c0_data[]  = { 0x0c, 0x0d };		/* PA12, PA13 */
+static const int t31_i2c1_data_a[] = { 0x10, 0x11 };		/* PA16, PA17 */
+
+static const struct ingenic_group t31_groups[] = {
+	GRP("mmc0-1bit",  txx_mmc0_1bit,  0),
+	GRP("mmc0-4bit",  txx_mmc0_4bit,  0),
+	GRP("sfc-data",	  txx_sfc4_data,  1),
+	GRP("uart0-data", txx_uart0_data, 0),
+	GRP("uart1-data", txx_uart1_data, 0),
+	GRP("mac-rmii",	  txx_mac_rmii,	  0),
+	GRP("i2c0-data",  t31_i2c0_data,  1),
+	GRP("i2c1-data-a", t31_i2c1_data_a, 2),
+};
+static const char * const t31_g_i2c0[]  = { "i2c0-data" };
+static const char * const t31_g_i2c1[]  = { "i2c1-data-a" };
+static const struct ingenic_function t31_functions[] = {
+	FUNC("mmc0",  txx_g_mmc0),
+	FUNC("sfc",   txx_g_sfc),
+	FUNC("uart0", txx_g_uart0),
+	FUNC("uart1", txx_g_uart1),
+	FUNC("mac",   txx_g_mac),
+	FUNC("i2c0",  t31_g_i2c0),
+	FUNC("i2c1",  t31_g_i2c1),
+};
+
 /* ---- T32/T33: 6-wire SFC0 (func 0) plus the SFC1 park group --------- */
 static const struct ingenic_group t32_groups[] = {
 	GRP("mmc0-1bit",  txx_mmc0_1bit,  0),
@@ -308,15 +334,13 @@ static const struct ingenic_chip_info t21_chip_info = {		/* T21/T30 */
 	.bank_stride = BANK_STRIDE, .pull = INGENIC_PULL_FIELD,
 };
 static const struct ingenic_chip_info t23_chip_info = {		/* T23 */
-	.groups = txx_classic_groups, .ngroups = ARRAY_SIZE(txx_classic_groups),
-	.functions = txx_classic_functions,
-	.nfunctions = ARRAY_SIZE(txx_classic_functions),
+	.groups = t31_groups, .ngroups = ARRAY_SIZE(t31_groups),
+	.functions = t31_functions, .nfunctions = ARRAY_SIZE(t31_functions),
 	.bank_stride = BANK_STRIDE, .pull = INGENIC_PULL_SPLIT,
 };
 static const struct ingenic_chip_info t31_chip_info = {		/* T31 */
-	.groups = txx_classic_groups, .ngroups = ARRAY_SIZE(txx_classic_groups),
-	.functions = txx_classic_functions,
-	.nfunctions = ARRAY_SIZE(txx_classic_functions),
+	.groups = t31_groups, .ngroups = ARRAY_SIZE(t31_groups),
+	.functions = t31_functions, .nfunctions = ARRAY_SIZE(t31_functions),
 	.bank_stride = BANK_STRIDE, .pull = INGENIC_PULL_SPLIT,
 	.shared = t31_shared_pins, .nshared = ARRAY_SIZE(t31_shared_pins),
 	.shared_balls = t31_shared_balls,

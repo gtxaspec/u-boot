@@ -183,6 +183,15 @@
 		status = "disabled";
 	};
 
+	adc: adc@10070000 {
+		compatible = "ingenic,t31-adc";
+		reg = <0x10070000 0x30>;
+		#io-channel-cells = <1>;
+		clocks = <&cgu T31_CLK_SADC>;
+		clock-names = "adc";
+		status = "disabled";
+	};
+
 	sfc: spi@13440000 {
 		compatible = "ingenic,t31-sfc";
 		reg = <0x13440000 0x10000>;

@@ -178,6 +178,15 @@
 		status = "disabled";
 	};
 
+	adc: adc@10070000 {
+		compatible = "ingenic,t23-adc";
+		reg = <0x10070000 0x30>;
+		#io-channel-cells = <1>;
+		clocks = <&cgu T23_CLK_SADC>;
+		clock-names = "adc";
+		status = "disabled";
+	};
+
 	/*
 	 * SFC SPI-NOR controller - identical IP to T31; the in-tree
 	 * ingenic_sfc driver matches "ingenic,t31-sfc" (kept as the

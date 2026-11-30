@@ -11,6 +11,14 @@ config DM_PWM
 	  frequency/period can be controlled along with the proportion of that
 	  time that the signal is high.
 
+config SPL_DM_PWM
+	bool "Enable support for pulse-width modulation devices (PWM) in SPL"
+	depends on SPL_DM
+	help
+	  Enable the PWM uclass in SPL, for boards that have to drive a
+	  PWM output, such as a light, before U-Boot proper runs. A PWM
+	  driver that has no SPL option of its own is built for SPL too.
+
 config PWM_IMX
 	bool "Enable support for i.MX27 and later PWM"
 	depends on MACH_IMX

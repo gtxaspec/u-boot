@@ -99,6 +99,8 @@ static const struct t23_clk_desc t23_clks[T23_CLK_COUNT] = {
 	[T23_CLK_VPU]  = { CPM_AVPUCDR, 29, 28, 27, CPM_CLKGR1, 0 },
 	[T23_CLK_ISP]  = { CPM_ISPCDR, 29, 28, 27, NO_GATE, 0 },
 	[T23_CLK_CIM]  = { CPM_CIMCDR, 29, 28, 27, NO_GATE, 0 },
+	[T23_CLK_SMB0] = { 0, 0, 0, 0, CPM_CLKGR0, 7 },
+	[T23_CLK_SMB1] = { 0, 0, 0, 0, CPM_CLKGR0, 8 },
 	[T23_CLK_UART1] = { 0, 0, 0, 0, CPM_CLKGR0, 15 },
 	[T23_CLK_OTG]  = { 0, 0, 0, 0, CPM_CLKGR0, 3 },
 	[T23_CLK_TCU]  = { 0, 0, 0, 0, CPM_CLKGR0, 30 },
@@ -149,6 +151,22 @@ static ulong t23_parent_rate(struct t23_cgu_priv *p, u32 cdr)
 	}
 }
 
+/* PCLK: SCLK_A or MPLL, as CPCCR selects for the AHB2 domain, over PDIV */
+static ulong t23_pclk_rate(struct t23_cgu_priv *p)
+{
+	u32 cpccr = cpm_r(p, CPM_CPCCR);
+	ulong parent;
+
+	if (((cpccr >> 24) & 3) == 2)
+		parent = pll_rate(p, CPM_CPMPCR);
+	else if ((cpccr >> 30) == 1)
+		parent = EXT_RATE;
+	else
+		parent = pll_rate(p, CPM_CPAPCR);
+
+	return parent / (((cpccr >> 16) & 0xf) + 1);
+}
+
 static ulong t23_clk_get_rate(struct clk *clk)
 {
 	struct t23_cgu_priv *p = dev_get_priv(clk->dev);
@@ -163,6 +181,10 @@ static ulong t23_clk_get_rate(struct clk *clk)
 		return pll_rate(p, CPM_CPAPCR);
 	case T23_CLK_MPLL:
 		return pll_rate(p, CPM_CPMPCR);
+	case T23_CLK_PCLK:
+	case T23_CLK_SMB0:
+	case T23_CLK_SMB1:
+		return t23_pclk_rate(p);
 	case T23_CLK_UART1:
 		return EXT_RATE;	/* T23 UART is clocked from EXT */
 	}

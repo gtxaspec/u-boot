@@ -1236,7 +1236,7 @@ config SPL_ONENAND_SUPPORT
 config SPL_OS_BOOT
 	bool "Activate Falcon Mode"
 	select SPL_OS_BOOT_SECURE if TI_SECURE_DEVICE
-	depends on ARM || MICROBLAZE || PPC
+	depends on ARM || MICROBLAZE || MIPS || PPC
 	help
 	  Enable booting directly to an OS from SPL.
 	  for more info read doc/develop/falcon.rst

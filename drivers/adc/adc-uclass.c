@@ -22,11 +22,16 @@
 #define CHECK_MASK			(!CHECK_NUMBER)
 
 /* TODO: add support for timer uclass (for early calls) */
-#ifdef CONFIG_SANDBOX
-#define sdelay(x)	udelay(x)
-#else
 extern void sdelay(unsigned long loops);
-#endif
+
+static void adc_poll_delay(void)
+{
+	/* Only ARM has sdelay() */
+	if (IS_ENABLED(CONFIG_ARM))
+		sdelay(5);
+	else
+		udelay(5);
+}
 
 static int check_channel(struct udevice *dev, int value, bool number_or_mask,
 			 const char *caller_function)
@@ -159,7 +164,7 @@ int adc_channel_data(struct udevice *dev, int channel, unsigned int *data)
 			break;
 
 		/* TODO: use timer uclass (for early calls). */
-		sdelay(5);
+		adc_poll_delay();
 	} while (timeout_us--);
 
 	return ret;
@@ -186,7 +191,7 @@ int adc_channels_data(struct udevice *dev, unsigned int channel_mask,
 			break;
 
 		/* TODO: use timer uclass (for early calls). */
-		sdelay(5);
+		adc_poll_delay();
 	} while (timeout_us--);
 
 	return ret;

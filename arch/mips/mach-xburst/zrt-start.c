@@ -45,27 +45,17 @@
  * ADC register, where the shared state lives and how the tag splits the
  * space after its segment area between firmware and sensor settings.
  */
-#if IS_ENABLED(CONFIG_SOC_T23)
-#define CIMCDR_SRC		(1 << 30)	/* MPLL */
-#define ZRT_SENSOR_POWER_GPIO	(-1)
-#define ZRT_SENSOR_RESET_GPIO	18	/* PA18 */
-#define CPM_MCLK_PLL		REG(0xb0000014)
-#define SADC_CLK		REG(0xb0070020)
-#define ZRT_STATE		0xa3f10000
-#define ZRT_PARAM		0xa3f18000
-#define ZRT_FW_MAX		0x1a000
-#define ZRT_SETTING_MAX		0x2e000
-#else
-#define CIMCDR_SRC		(2 << 30)	/* VPLL */
-#define ZRT_SENSOR_POWER_GPIO	CONFIG_XBURST_ZRT_SENSOR_POWER_GPIO
-#define ZRT_SENSOR_RESET_GPIO	CONFIG_XBURST_ZRT_SENSOR_RESET_GPIO
-#define CPM_MCLK_PLL		REG(0xb00000e0)
-#define SADC_CLK		REG(0xb0070028)
-#define ZRT_STATE		0xa3700000
-#define ZRT_PARAM		0xa3704000
-#define ZRT_FW_MAX		0x20000
-#define ZRT_SETTING_MAX		0x28000
-#endif
+#define ZRT_T23			IS_ENABLED(CONFIG_SOC_T23)
+
+#define CIMCDR_SRC_MPLL		0x40000000
+#define CIMCDR_SRC_VPLL		0x80000000
+#define CIMCDR_SRC		(ZRT_T23 ? CIMCDR_SRC_MPLL : CIMCDR_SRC_VPLL)
+#define CPM_MCLK_PLL		REG(ZRT_T23 ? 0xb0000014 : 0xb00000e0)
+#define SADC_CLK		REG(ZRT_T23 ? 0xb0070020 : 0xb0070028)
+#define ZRT_STATE		(ZRT_T23 ? 0xa3f10000 : 0xa3700000)
+#define ZRT_PARAM		(ZRT_T23 ? 0xa3f18000 : 0xa3704000)
+#define ZRT_FW_MAX		(ZRT_T23 ? 0x1a000 : 0x20000)
+#define ZRT_SETTING_MAX		(ZRT_T23 ? 0x2e000 : 0x28000)
 
 #define GPIO_PORT(port)		(0xb0010000 + (port) * 0x1000)
 #define GPIO_INTS		0x14
@@ -168,7 +158,10 @@ static const struct zrt_layout zrt_layout_t23_v4 = { 0x54, 0x164, true };
 
 static const struct zrt_layout *zrt_layout;
 
-/* Sensor segment; the T23 adds the bus number and, from "V4", a power-up */
+/*
+ * Sensor segment. What follows the I2C address depends on the SoC: the T31
+ * has the register and value widths there, the T23 the bus number first.
+ */
 struct zrt_sensor {
 	u32 head;
 	s32 len;
@@ -176,23 +169,24 @@ struct zrt_sensor {
 	u32 mclk;
 	u32 pin_mask;
 	u32 i2c_addr;
-#if IS_ENABLED(CONFIG_SOC_T23)
-	u32 i2c_bus;
-#endif
-	u32 reg_width;
-	u32 val_width;
-#if IS_ENABLED(CONFIG_SOC_T23)
-	u32 power_enable;
+	u32 tail[];
+};
+
+/* T23 "V4" power-up description, after the widths */
+struct zrt_pin_pulse {
+	u32 idle_ms;		/* at the inactive level first, if not 0 */
+	s32 gpio;
+	u32 active;
+	u32 active_ms;
+};
+
+struct zrt_power_seq {
+	u32 enable;
 	u32 reset_first;
 	u32 interval_ms;
-	struct zrt_pin_pulse {
-		u32 idle_ms;	/* at the inactive level first, if not 0 */
-		s32 gpio;
-		u32 active;
-		u32 active_ms;
-	} pwdn, reset;
+	struct zrt_pin_pulse pwdn;
+	struct zrt_pin_pulse reset;
 	u32 end_ms;
-#endif
 };
 
 /* (register, value) list after it: 0xfffe is a delay in ms, 0xffff the end */
@@ -229,13 +223,15 @@ struct zrt_ae_table {
 	s32 adc_vref;		/* mV, -1 for the default */
 	s32 wl_level;		/* T31: 1 is active low; T23: the on level */
 	s32 wl_gpio;
-#if IS_ENABLED(CONFIG_SOC_T23)
+};
+
+/* What the T23 has after it */
+struct zrt_ae_t23 {
 	s32 recovery_gpio;
 	s32 recovery_level;
 	struct zrt_pwm pwm;
 	struct zrt_pwm pwm_led;
 	struct zrt_pwm pwm_wl;
-#endif
 };
 
 /* Day entries, then night entries, at the layout's ae_table offset */
@@ -366,14 +362,19 @@ static int zrt_i2c_write(int bus, u32 addr, const u8 *buf, int len)
 
 static int zrt_sensor_bus(const struct zrt_sensor *sensor)
 {
-#if IS_ENABLED(CONFIG_SOC_T23)
-	return sensor->i2c_bus;
-#else
-	return 0;
-#endif
+	return ZRT_T23 ? sensor->tail[0] : 0;
 }
 
-#if IS_ENABLED(CONFIG_SOC_T23)
+static u32 zrt_sensor_reg_width(const struct zrt_sensor *sensor)
+{
+	return sensor->tail[ZRT_T23];
+}
+
+static u32 zrt_sensor_val_width(const struct zrt_sensor *sensor)
+{
+	return sensor->tail[ZRT_T23 + 1];
+}
+
 static void zrt_pin_pulse(const struct zrt_pin_pulse *pulse)
 {
 	if (pulse->gpio == -1)
@@ -387,7 +388,19 @@ static void zrt_pin_pulse(const struct zrt_pin_pulse *pulse)
 	mdelay(pulse->active_ms);
 	zrt_gpio_out(pulse->gpio, !pulse->active);
 }
-#endif
+
+static void zrt_power_seq(const struct zrt_sensor *sensor)
+{
+	const struct zrt_power_seq *seq = (const void *)&sensor->tail[3];
+
+	if (!seq->enable)
+		return;
+
+	zrt_pin_pulse(seq->reset_first ? &seq->reset : &seq->pwdn);
+	mdelay(seq->interval_ms);
+	zrt_pin_pulse(seq->reset_first ? &seq->pwdn : &seq->reset);
+	mdelay(seq->end_ms);
+}
 
 /* Program the sensor from the tag's register list, as the firmware would */
 static int zrt_sensor_program(const struct zrt_sensor *sensor)
@@ -398,14 +411,8 @@ static int zrt_sensor_program(const struct zrt_sensor *sensor)
 	u8 buf[4];
 	int n, ret;
 
-#if IS_ENABLED(CONFIG_SOC_T23)
-	if (zrt_layout->power_seq && sensor->power_enable) {
-		zrt_pin_pulse(sensor->reset_first ? &sensor->reset : &sensor->pwdn);
-		mdelay(sensor->interval_ms);
-		zrt_pin_pulse(sensor->reset_first ? &sensor->pwdn : &sensor->reset);
-		mdelay(sensor->end_ms);
-	}
-#endif
+	if (zrt_layout->power_seq)
+		zrt_power_seq(sensor);
 
 	for (; rv->reg != ZRT_REG_END; rv++) {
 		if (rv->reg == ZRT_REG_DELAY) {
@@ -414,11 +421,11 @@ static int zrt_sensor_program(const struct zrt_sensor *sensor)
 		}
 
 		n = 0;
-		if (sensor->reg_width == 2)
+		if (zrt_sensor_reg_width(sensor) == 2)
 			buf[n++] = rv->reg >> 8;
 		buf[n++] = rv->reg;
 		buf[n++] = rv->val;
-		if (sensor->val_width == 2)
+		if (zrt_sensor_val_width(sensor) == 2)
 			buf[n++] = rv->val >> 8;
 		ret = zrt_i2c_write(bus, sensor->i2c_addr, buf, n);
 		if (ret)
@@ -436,12 +443,12 @@ static void zrt_sensor_power(const struct zrt_sensor *sensor)
 
 	/* Where the tag does not describe the power-up, the pins are fixed */
 	if (!zrt_layout->power_seq) {
-		zrt_gpio_out(ZRT_SENSOR_POWER_GPIO, true);
-		if (ZRT_SENSOR_POWER_GPIO >= 0)
+		zrt_gpio_out(CONFIG_XBURST_ZRT_SENSOR_POWER_GPIO, true);
+		if (CONFIG_XBURST_ZRT_SENSOR_POWER_GPIO >= 0)
 			mdelay(1);
-		zrt_gpio_out(ZRT_SENSOR_RESET_GPIO, false);
+		zrt_gpio_out(CONFIG_XBURST_ZRT_SENSOR_RESET_GPIO, false);
 		mdelay(2);
-		zrt_gpio_out(ZRT_SENSOR_RESET_GPIO, true);
+		zrt_gpio_out(CONFIG_XBURST_ZRT_SENSOR_RESET_GPIO, true);
 		mdelay(1);
 	}
 
@@ -490,9 +497,21 @@ static void zrt_pwm_start(int channel, int gpio, int func, u32 period, u32 high)
 	writel(BIT(channel), TCU_TESR);
 }
 
-#if IS_ENABLED(CONFIG_SOC_T23)
+static const struct zrt_ae_t23 *zrt_ae_t23(const struct zrt_light *light)
+{
+	return (const void *)(light->ae + 1);
+}
+
+/* The T23 tag says which TCU channel and pin; the T31 has PWM0 on PB17 */
 static void zrt_pwm_on(const struct zrt_light *light, const struct zrt_pwm *pwm)
 {
+	u32 period = PWM_CLOCK_HZ / light->pwm_freq;
+
+	if (!ZRT_T23) {
+		zrt_pwm_start(0, 32 + 17, 0, period,
+			      period * light->pwm_duty / 100);
+		return;
+	}
 	if (pwm->enable == -1)
 		return;
 
@@ -503,29 +522,16 @@ static void zrt_pwm_on(const struct zrt_light *light, const struct zrt_pwm *pwm)
 
 static bool zrt_led_pwm(const struct zrt_light *light)
 {
-	return light->ae->pwm_led.enable;
-}
+	if (ZRT_T23)
+		return zrt_ae_t23(light)->pwm_led.enable;
 
-static bool zrt_led_on_high(const struct zrt_ae_table *ae)
-{
-	return ae->led_mode == 0;
-}
-
-#define zrt_led_pwm_on(light)	zrt_pwm_on(light, &(light)->ae->pwm_led)
-#define zrt_wl_pwm_on(light)	zrt_pwm_on(light, &(light)->ae->pwm_wl)
-#define zrt_wl_on_level(ae)	(!!(ae)->wl_level)
-#define ZRT_LED_MODES		1
-#else
-static void zrt_pwm_on(const struct zrt_light *light)
-{
-	u32 period = PWM_CLOCK_HZ / light->pwm_freq;
-
-	zrt_pwm_start(0, 32 + 17, 0, period, period * light->pwm_duty / 100);
-}
-
-static bool zrt_led_pwm(const struct zrt_light *light)
-{
 	return light->pwm && light->ae->led_mode >= 2;
+}
+
+/* The T31 has two more LED modes, the PWM-capable twins of 0 and 1 */
+static bool zrt_led_mode_valid(const struct zrt_ae_table *ae)
+{
+	return ae->led_mode >= 0 && ae->led_mode <= (ZRT_T23 ? 1 : 3);
 }
 
 static bool zrt_led_on_high(const struct zrt_ae_table *ae)
@@ -533,21 +539,19 @@ static bool zrt_led_on_high(const struct zrt_ae_table *ae)
 	return ae->led_mode == 0 || ae->led_mode == 2;
 }
 
-#define zrt_led_pwm_on(light)	zrt_pwm_on(light)
-#define zrt_wl_pwm_on(light)	zrt_pwm_on(light)
-#define zrt_wl_on_level(ae)	(!(ae)->wl_level)
-#define ZRT_LED_MODES		3
-#endif
+static bool zrt_wl_on_level(const struct zrt_ae_table *ae)
+{
+	return ZRT_T23 ? ae->wl_level : !ae->wl_level;
+}
 
 /* Infrared LED and IR-cut filter for day or night */
 static void zrt_set_infrared(const struct zrt_light *light, bool night)
 {
 	const struct zrt_ae_table *ae = light->ae;
 
-	if (ae->led_mode >= 0 && ae->led_mode <= ZRT_LED_MODES &&
-	    ae->led_gpio > 0) {
+	if (zrt_led_mode_valid(ae) && ae->led_gpio > 0) {
 		if (night && zrt_led_pwm(light))
-			zrt_led_pwm_on(light);
+			zrt_pwm_on(light, &zrt_ae_t23(light)->pwm_led);
 		else
 			zrt_gpio_out(ae->led_gpio, night == zrt_led_on_high(ae));
 	}
@@ -583,7 +587,7 @@ static void zrt_set_white_light(const struct zrt_light *light, bool on)
 
 	zrt_set_infrared(light, false);
 	if (on && light->pwm && ae->led_mode < 2)
-		zrt_wl_pwm_on(light);
+		zrt_pwm_on(light, &zrt_ae_t23(light)->pwm_wl);
 	else
 		zrt_gpio_out(ae->wl_gpio, on == zrt_wl_on_level(ae));
 }
@@ -641,14 +645,16 @@ static bool zrt_night_mode(const struct zrt_tag *tag,
 	return ae->adc_direction ? mv > threshold : mv <= threshold;
 }
 
-#if IS_ENABLED(CONFIG_SOC_T23)
 static bool zrt_fw_present(const struct zrt_blob *fw)
 {
-	return fw->head == RISCV_T23_MAGIC;
+	if (ZRT_T23)
+		return fw->head == RISCV_T23_MAGIC;
+
+	return *(u32 *)fw->data == RISCV_RECORD_MAGIC;
 }
 
-/* The firmware is one image that runs from a fixed address in DDR */
-static void zrt_start_core(const struct zrt_blob *fw)
+/* T23: the firmware is one image that runs from a fixed address in DDR */
+static void zrt_start_core_t23(const struct zrt_blob *fw)
 {
 	setbits_le32(RISCV_T23_HOLD, BIT(31));
 	writel(RISCV_T23_LOAD, RISCV_BOOT_ADDR);
@@ -656,17 +662,13 @@ static void zrt_start_core(const struct zrt_blob *fw)
 	clrbits_le32(RISCV_T23_HOLD, BIT(31));
 	mdelay(2);
 }
-#else
-static bool zrt_fw_present(const struct zrt_blob *fw)
-{
-	return *(u32 *)fw->data == RISCV_RECORD_MAGIC;
-}
 
 /*
- * The firmware is a list of load records, each a magic, a destination and a
- * length ahead of its data. Destinations are DDR or the core's own SRAM.
+ * T31: the firmware is a list of load records, each a magic, a destination
+ * and a length ahead of its data. Destinations are DDR or the core's own
+ * SRAM.
  */
-static void zrt_start_core(const struct zrt_blob *fw)
+static void zrt_start_core_t31(const struct zrt_blob *fw)
 {
 	const u32 *rec = (const u32 *)fw->data;
 	int left = fw->len;
@@ -689,7 +691,6 @@ static void zrt_start_core(const struct zrt_blob *fw)
 	writel(0, RISCV_HOLD);
 	mdelay(3);
 }
-#endif
 
 int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 {
@@ -712,7 +713,7 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 	 * one wrongly means driving arbitrary pins. Only the SDK formats,
 	 * which name themselves, are taken.
 	 */
-	if (!IS_ENABLED(CONFIG_SOC_T23))
+	if (!ZRT_T23)
 		zrt_layout = &zrt_layout_t31;
 	else if (!strncmp(buf + ZRT_TAG_VERSION, "V4.", 3))
 		zrt_layout = &zrt_layout_t23_v4;
@@ -737,24 +738,22 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 	writel(100, param + 0x28);
 	writel(0x200, param + 0x2c);
 	writel(0x200, param + 0x30);
-	if (IS_ENABLED(CONFIG_SOC_T23))
+	if (ZRT_T23)
 		memset(state, 0, ZRT_STATE_SIZE);
 
 	light.ae = tag->ae_table;
 	light.pwm = strstr(tag->env, "pwm_duty=");
 	light.pwm_duty = zrt_env_uint(tag->env, "pwm_duty=", 50);
 	light.pwm_freq = zrt_env_uint(tag->env, "pwm_freq=", 80000) ?: 80000;
-#if IS_ENABLED(CONFIG_SOC_T23)
-	if (light.ae->pwm.enable == 1)
-		zrt_pwm_on(&light, &light.ae->pwm);
-#endif
+	if (ZRT_T23 && zrt_ae_t23(&light)->pwm.enable == 1)
+		zrt_pwm_on(&light, &zrt_ae_t23(&light)->pwm);
 
 	zrt_sensor_power(sensor);
 	writel((ulong)sensor, param + ZRT_PARAM_SENSOR);
 
 	mv = zrt_read_light(light.ae);
 	night = zrt_night_mode(tag, light.ae, "ir_mode=", mv);
-	if (IS_ENABLED(CONFIG_SOC_T23)) {
+	if (ZRT_T23) {
 		/* White light is its own env key, and only lit at night */
 		white = strstr(tag->env, "wl_mode=") && night &&
 			zrt_night_mode(tag, light.ae, "wl_mode=", mv);
@@ -789,7 +788,10 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 
 	memcpy(param + ZRT_PARAM_SETTING_DATA, setting, ZRT_SETTING_MAX);
 	writel((ulong)param + ZRT_PARAM_SETTING_DATA, param + ZRT_PARAM_SETTING);
-	zrt_start_core(fw);
+	if (ZRT_T23)
+		zrt_start_core_t23(fw);
+	else
+		zrt_start_core_t31(fw);
 	tag->riscv_fw = 0;
 
 	return 0;
@@ -798,6 +800,6 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 void zrt_fast_start_handover(void)
 {
 	/* The T23 loader takes the core's idle request away again */
-	if (IS_ENABLED(CONFIG_SOC_T23))
+	if (ZRT_T23)
 		clrbits_le32(CPM_OPCR, OPCR_IDLE);
 }

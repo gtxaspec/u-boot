@@ -43,12 +43,11 @@ int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag)
 }
 
 /*
- * JZLZMA root filesystems come in the vendor's mark_rootfs wrapper: unpacked
- * size, packed size, then the legacy image magic.
+ * JZLZMA root filesystems come in the vendor's mark_rootfs wrapper, which
+ * puts the legacy image magic after one or two size words.
  */
 struct zrt_jz_rootfs {
-	__le32 unpacked;
-	__le32 packed;
+	__le32 size[2];		/* packed; or unpacked, packed */
 	__le32 magic;
 };
 
@@ -58,15 +57,21 @@ static int zrt_load_jz_rootfs(struct udevice *flash, const struct zrt_image *img
 	struct zrt_jz_rootfs *hdr = map_sysmem(CONFIG_XBURST_ZRT_ROOTFS_STAGE_ADDR,
 					       img->size);
 	void *dst = map_sysmem(CONFIG_XBURST_ZRT_RAMDISK_ADDR, 0);
+	u32 skip = sizeof(*hdr);
 	int ret;
 
 	if (!CONFIG_IS_ENABLED(XBURST_LZMA))
 		return -ENOSYS;
 
-	*packed = le32_to_cpu(hdr->packed);
-	if (*packed > img->size - sizeof(*hdr))
+	if (le32_to_cpu(hdr->magic) == IH_MAGIC) {
+		*packed = le32_to_cpu(hdr->size[1]);
+	} else {
+		*packed = le32_to_cpu(hdr->size[0]);
+		skip -= sizeof(hdr->magic);
+	}
+	if (*packed > img->size - skip)
 		return -EINVAL;
-	ret = spi_flash_read_dm(flash, img->offset + sizeof(*hdr), *packed, hdr);
+	ret = spi_flash_read_dm(flash, img->offset + skip, *packed, hdr);
 	if (ret)
 		return ret;
 
@@ -86,7 +91,8 @@ int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
 	ret = spi_flash_read_dm(flash, img->offset, sizeof(*jz), src);
 	if (ret)
 		return ret;
-	if (le32_to_cpu(jz->magic) == IH_MAGIC)
+	if (le32_to_cpu(jz->magic) == IH_MAGIC ||
+	    le32_to_cpu(jz->size[1]) == IH_MAGIC)
 		return zrt_load_jz_rootfs(flash, img, packed, unpacked);
 
 	/*

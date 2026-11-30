@@ -102,6 +102,9 @@ int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag)
 	if (backup)
 		tag->backup |= ZRT_BACKUP_ENV;
 	zrt_terminate((char *)tag->env);
+	/* Some products put a checksum word in front of the string */
+	if (strncmp(tag->env, "senv", 4) && !strncmp(tag->env + 4, "senv", 4))
+		tag->env += 4;
 
 	tag->sensor = zrt_segment(buf, tag->area, ZRT_SEG_SENSOR, &backup);
 	if (tag->sensor) {

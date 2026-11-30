@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * ISVP-T23 as a Zeratul fast-boot camera: what the fast start drives.
+ * Appended to the board's device tree by the Zeratul defconfigs.
+ */
+
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	aliases {
+		i2c0 = &i2c0;
+		i2c1 = &i2c1;
+	};
+};
+
+&zeratul {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_cim_dvp &pins_cim_mclk>;
+	io-channels = <&adc 0>;
+	reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&i2c0 {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+/* The firmware of "V1" tags expects both buses to be set up */
+&i2c1 {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&adc {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&pins_cim_mclk { bootph-pre-ram; };
+&pins_i2c0 { bootph-pre-ram; };
+&pins_cim_dvp { bootph-pre-ram; };
+&pins_i2c1 { bootph-pre-ram; };

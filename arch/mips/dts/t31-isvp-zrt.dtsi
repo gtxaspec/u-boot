@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * ISVP-T31 as a Zeratul fast-boot camera: what the fast start drives.
+ * Appended to the board's device tree by the Zeratul defconfigs.
+ */
+
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	aliases {
+		i2c0 = &i2c0;
+		i2c1 = &i2c1;
+	};
+};
+
+&zeratul {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_cim_dvp &pins_cim_mclk>;
+	io-channels = <&adc 0>;
+	pwms = <&pwm 0 12500 0>;
+	power-gpios = <&gpc 14 GPIO_ACTIVE_HIGH>;
+	reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&i2c0 {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&adc {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&pwm {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_pwm0>;
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&tcu { bootph-pre-ram; };
+
+&pins_cim_mclk { bootph-pre-ram; };
+&pins_i2c0 { bootph-pre-ram; };
+&pins_cim_dvp { bootph-pre-ram; };
+&pins_pwm0 { bootph-pre-ram; };

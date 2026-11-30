@@ -35,6 +35,11 @@
  * malloc_simple() allocates from address 0 and the board_init_f DM scan
  * fails with -ENOMEM.
  */
+#ifdef CONFIG_SPL_XBURST_ZRT
+/* Falcon mode unpacks the kernel over the usual place: keep it next to SPL */
+#define CFG_MALLOC_F_ADDR	(CONFIG_SPL_TEXT_BASE + 0x20000)
+#else
 #define CFG_MALLOC_F_ADDR	0x80014000
+#endif
 
 #endif /* __CONFIG_ISVP_T23_H__ */

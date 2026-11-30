@@ -161,7 +161,7 @@
 		clocks = <&cgu T41_CLK_SFC>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&pins_sfc>;
-		spi-max-frequency = <50000000>;
+		spi-max-frequency = <25000000>;
 		status = "okay";
 
 		/*
@@ -176,7 +176,7 @@
 		flash@0 {
 			compatible = "spi-nand";
 			reg = <0>;
-			spi-max-frequency = <50000000>;
+			spi-max-frequency = <25000000>;
 		};
 	};
 

@@ -16,13 +16,15 @@
  *
  * This is a mainline driver-model port of the vendor U-Boot 2022.10
  * driver. The register programming sequence is kept faithful to the
- * vendor implementation; the two functional changes are:
+ * vendor implementation; the functional changes are:
  *
  *   1. The controller base address comes from the device tree
  *      ("reg") instead of a compiled-in SoC base.
- *   2. The SFC source clock is configured by the SPL before U-Boot
- *      proper runs, so set_speed() is a no-op and the input rate is
- *      taken from the (fixed-)clock referenced by the DT.
+ *   2. Speeds are those of the flash's clock line, as "spi-max-frequency"
+ *      means them. The controller puts half its input clock there
+ *      (measured on T20, T21, T23, T30, T31, T32 and T41), so the input
+ *      clock is set to twice the speed asked for. The vendor drivers give
+ *      the input clock's rate instead: their 50 MHz is 25 MHz here.
  */
 
 #include <clk.h>
@@ -32,6 +34,7 @@
 #include <spi-mem.h>
 #include <asm/io.h>
 #include <linux/bitops.h>
+#include <linux/err.h>
 #include <linux/string.h>
 #include "ingenic_sfc.h"
 
@@ -41,14 +44,16 @@
 #define sfc_debug(fmt, args...)	debug(fmt, ##args)
 #endif
 
+/* The flash is clocked at the controller's input clock over this */
+#define SFC_CLK_DIV		2
+
 /*
- * Default SFC source clock (sourced from MPLL by the CGU). Honoured
- * only when the device tree does not supply spi-max-frequency. The
- * T31 vendor driver picks 70 MHz; the T32/T33 vendor SPLs pick
- * 25 MHz. The DT cap (typically 50 MHz) is the authoritative value
- * when present, so this constant only acts as the legacy fallback.
+ * From this input clock rate on the vendor kernels sample half a cycle
+ * later and add half a cycle of setup time. A T20 that misreads at 61 MHz
+ * without it reads right with it.
  */
-#define INGENIC_SFC_FALLBACK_CLK_HZ	24000000
+#define SFC_SAMPLE_DELAY_HZ	100000000
+
 static inline u32 sfc_readl(struct sfc_priv *sfc, unsigned int off)
 {
 	return readl(sfc->base + off);
@@ -322,16 +327,27 @@ static const struct spi_controller_mem_ops sfc_mem_ops = {
 static int sfc_set_speed(struct udevice *bus, uint speed)
 {
 	struct sfc_priv *sfc = dev_get_priv(bus);
+	sfc_reg_t reg;
+	ulong rate;
 
-	/*
-	 * The SFC/SSI source clock is configured by the SPL (70 MHz on
-	 * T31) and inherited by U-Boot proper, so there is nothing to
-	 * reprogram here. Just clamp to the controller maximum.
-	 */
+	if (!clk_valid(&sfc->clk))
+		return 0;
+
 	if (speed > sfc->max_freq)
 		speed = sfc->max_freq;
 
-	sfc_debug("SFC: set speed %u Hz (clock owned by SPL)\n", speed);
+	/* A clock that cannot be changed runs at what an earlier stage set */
+	rate = clk_set_rate(&sfc->clk, (ulong)speed * SFC_CLK_DIV);
+	if (IS_ERR_VALUE(rate))
+		rate = clk_get_rate(&sfc->clk);
+
+	reg.b32 = sfc_readl(sfc, SFC_DEV_CONF);
+	reg.sfc_dev_conf.smp_delay = rate >= SFC_SAMPLE_DELAY_HZ;
+	reg.sfc_dev_conf.tsetup = rate >= SFC_SAMPLE_DELAY_HZ;
+	sfc_writel(sfc, SFC_DEV_CONF, reg.b32);
+
+	sfc_debug("SFC: %u Hz asked, input clock %lu Hz\n", speed, rate);
+
 	return 0;
 }
 
@@ -413,19 +429,8 @@ static int sfc_probe(struct udevice *bus)
 	 * flash probe would read 0xff.
 	 */
 	ret = clk_get_by_index(bus, 0, &sfc->clk);
-	if (!ret) {
-		ulong target = sfc->max_freq ? sfc->max_freq :
-					       INGENIC_SFC_FALLBACK_CLK_HZ;
-
+	if (!ret)
 		clk_enable(&sfc->clk);
-		clk_set_rate(&sfc->clk, target);
-		if (!sfc->max_freq) {
-			ulong rate = clk_get_rate(&sfc->clk);
-
-			if (rate)
-				sfc->max_freq = rate;
-		}
-	}
 	if (!sfc->max_freq)
 		sfc->max_freq = SFC_DEFAULT_FREQ;
 
@@ -435,7 +440,8 @@ static int sfc_probe(struct udevice *bus)
 		return ret;
 	}
 
-	return 0;
+	/* A speed to probe the flash at; the SPI core sets each device's */
+	return sfc_set_speed(bus, sfc->max_freq);
 }
 
 static const struct udevice_id sfc_ids[] = {

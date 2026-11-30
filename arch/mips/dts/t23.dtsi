@@ -148,7 +148,7 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 		clocks = <&cgu T23_CLK_SFC>;
-		spi-max-frequency = <50000000>;
+		spi-max-frequency = <25000000>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&pins_sfc>;
 		status = "disabled";

@@ -163,7 +163,7 @@
 		clocks = <&cgu T40_CLK_SFC>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&pins_sfc>;
-		spi-max-frequency = <50000000>;
+		spi-max-frequency = <25000000>;
 		status = "okay";
 
 		/* flash@0 comes from the per-SKU leaf .dts. */

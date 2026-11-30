@@ -94,7 +94,7 @@
 
 #define SFC_SUPPORTED_CS		0	/* CS0 only */
 
-#define SFC_DEFAULT_FREQ		24000000	/* 24 MHz */
+#define SFC_DEFAULT_FREQ		12000000	/* on the flash's clock line */
 
 /* SFC controller private data */
 struct sfc_priv {

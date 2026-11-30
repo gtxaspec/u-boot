@@ -171,6 +171,14 @@ config SYS_I2C_AT91
 	  i2c-gpio driver unless your system can cope with this limitation.
 	  Binding info: doc/device-tree-bindings/i2c/i2c-at91.txt
 
+config SYS_I2C_INGENIC
+	bool "Ingenic I2C driver"
+	depends on DM_I2C && CLK && ARCH_XBURST
+	help
+	  Support for the I2C controller of the Ingenic X1000 and of the
+	  T-series SoCs that have the same one, such as the T23 and the T31.
+	  Standard and fast mode, as a master.
+
 config SYS_I2C_IPROC
 	bool "Broadcom I2C driver"
 	depends on DM_I2C

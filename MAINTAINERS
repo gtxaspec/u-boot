@@ -1303,6 +1303,7 @@ F:	configs/isvp_*_defconfig
 F:	doc/board/ingenic/
 F:	doc/device-tree-bindings/memory-controllers/ingenic,*-ddr-*.yaml
 F:	doc/usage/cmd/zrt.rst
+F:	drivers/i2c/ingenic_i2c.c
 F:	drivers/ram/ingenic/
 F:	include/configs/isvp-*.h
 F:	include/zrt_tag.h

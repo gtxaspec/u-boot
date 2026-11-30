@@ -191,6 +191,12 @@ static const struct ingenic_function txx_classic_functions[] = {
 static const int t31_i2c0_data[]  = { 0x0c, 0x0d };		/* PA12, PA13 */
 static const int t31_i2c1_data_a[] = { 0x10, 0x11 };		/* PA16, PA17 */
 
+/* Sensor clock, and the parallel sensor port: D0..D9, PCLK, HSYNC, VSYNC */
+static const int t31_cim_mclk[]	  = { 0x0f };			/* PA15 */
+static const int t31_cim_dvp[]	  = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
+				      0x06, 0x07, 0x08, 0x09, 0x0e, 0x10,
+				      0x11 };
+
 static const struct ingenic_group t31_groups[] = {
 	GRP("mmc0-1bit",  txx_mmc0_1bit,  0),
 	GRP("mmc0-4bit",  txx_mmc0_4bit,  0),
@@ -200,6 +206,8 @@ static const struct ingenic_group t31_groups[] = {
 	GRP("mac-rmii",	  txx_mac_rmii,	  0),
 	GRP("i2c0-data",  t31_i2c0_data,  1),
 	GRP("i2c1-data-a", t31_i2c1_data_a, 2),
+	GRP("cim-mclk",  t31_cim_mclk,   1),
+	GRP("cim-dvp",	  t31_cim_dvp,	  1),
 	GRP("pwm0",	  t31_pwm0,	  0),
 	GRP("pwm1",	  t31_pwm1,	  0),
 	GRP("pwm2",	  t31_pwm2,	  1),
@@ -208,6 +216,7 @@ static const struct ingenic_group t31_groups[] = {
 
 static const char * const t31_g_i2c0[]  = { "i2c0-data" };
 static const char * const t31_g_i2c1[]  = { "i2c1-data-a" };
+static const char * const t31_g_cim[]   = { "cim-mclk", "cim-dvp" };
 static const char * const t31_g_pwm0[]  = { "pwm0" };
 static const char * const t31_g_pwm1[]  = { "pwm1" };
 static const char * const t31_g_pwm2[]  = { "pwm2" };
@@ -220,6 +229,7 @@ static const struct ingenic_function t31_functions[] = {
 	FUNC("mac",   txx_g_mac),
 	FUNC("i2c0",  t31_g_i2c0),
 	FUNC("i2c1",  t31_g_i2c1),
+	FUNC("cim",   t31_g_cim),
 	FUNC("pwm0",  t31_g_pwm0),
 	FUNC("pwm1",  t31_g_pwm1),
 	FUNC("pwm2",  t31_g_pwm2),

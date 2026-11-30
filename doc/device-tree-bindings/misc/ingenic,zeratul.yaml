@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/ingenic,zeratul.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic Zeratul fast start
+
+maintainers:
+  - gtxaspec <gtxent@gmail.com>
+
+description: |
+  What the boot loader of a Zeratul fast-boot camera drives before the kernel
+  is loaded: the image sensor's clock, power and reset, the light sensor, the
+  infrared LED, and the SoC's RISC-V core, which runs the sensor firmware
+  while Linux boots. The node is the core's control registers; the rest of
+  it says what the board has around the sensor.
+
+  The Zeratul tag in flash names other GPIOs (LEDs, IR-cut filter, the power-up
+  sequence of newer tags), the I2C bus of the sensor and PWM channels by
+  number. Buses are found through the i2cN aliases.
+
+  U-Boot only: Linux has no use for it.
+
+properties:
+  compatible:
+    enum:
+      - ingenic,t23-zeratul
+      - ingenic,t31-zeratul
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    minItems: 1
+    items:
+      - description: sensor master clock
+      - description: RISC-V core, where it has a gate
+
+  clock-names:
+    minItems: 1
+    items:
+      - const: mclk
+      - const: core
+
+  ingenic,cpm:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: clock and power management unit, for its idle control
+
+  pinctrl-0:
+    description: the sensor's clock pin, and its data pins if it is parallel
+
+  pinctrl-names:
+    const: default
+
+  io-channels:
+    maxItems: 1
+    description: ADC channel of the ambient light sensor
+
+  pwms:
+    maxItems: 1
+    description: PWM of the infrared or white LED, where it is dimmed
+
+  power-gpios:
+    maxItems: 1
+    description: sensor supply enable, for tags that do not describe it
+
+  reset-gpios:
+    maxItems: 1
+    description: sensor reset, for tags that do not describe it
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - ingenic,cpm
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t31-cgu.h>
+    #include <dt-bindings/gpio/gpio.h>
+
+    fast-start@12221000 {
+        compatible = "ingenic,t31-zeratul";
+        reg = <0x12221000 0x10>;
+        clocks = <&cgu T31_CLK_CIM>, <&cgu T31_CLK_RISCV>;
+        clock-names = "mclk", "core";
+        assigned-clocks = <&cgu T31_CLK_CIM>;
+        assigned-clock-parents = <&cgu T31_CLK_VPLL>;
+        ingenic,cpm = <&cgu>;
+        pinctrl-names = "default";
+        pinctrl-0 = <&pins_cim_dvp &pins_cim_mclk>;
+        io-channels = <&adc 0>;
+        pwms = <&pwm 0 12500 0>;
+        power-gpios = <&gpc 14 GPIO_ACTIVE_HIGH>;
+        reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+    };

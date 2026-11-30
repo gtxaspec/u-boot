@@ -143,6 +143,22 @@
 		status = "disabled";
 	};
 
+	/*
+	 * Zeratul fast start: the image sensor's clock and the RISC-V core
+	 * that runs the sensor firmware while Linux boots. U-Boot only; a
+	 * board adds the sensor's pins and the light sensor.
+	 */
+	zeratul: fast-start@12221000 {
+		compatible = "ingenic,t31-zeratul";
+		reg = <0x12221000 0x10>;
+		clocks = <&cgu T31_CLK_CIM>, <&cgu T31_CLK_RISCV>;
+		clock-names = "mclk", "core";
+		assigned-clocks = <&cgu T31_CLK_CIM>;
+		assigned-clock-parents = <&cgu T31_CLK_VPLL>;
+		ingenic,cpm = <&cgu>;
+		status = "disabled";
+	};
+
 	i2c0: i2c@10050000 {
 		compatible = "ingenic,t31-i2c", "ingenic,x1000-i2c";
 		reg = <0x10050000 0x1000>;
@@ -264,6 +280,16 @@
 		pins_uart1: uart1 {
 			function = "uart1";
 			groups = "uart1-data";
+		};
+
+		pins_cim_mclk: cim-mclk {
+			function = "cim";
+			groups = "cim-mclk";
+		};
+
+		pins_cim_dvp: cim-dvp {
+			function = "cim";
+			groups = "cim-dvp";
 		};
 
 		pins_i2c0: i2c0 {

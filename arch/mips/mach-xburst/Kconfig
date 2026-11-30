@@ -286,6 +286,18 @@ config CMD_ZRT
 	  Adds the zrt command, which shows the tag and boots the system it
 	  describes.
 
+config SPL_XBURST_ZRT
+	bool "Boot Zeratul systems straight from SPL"
+	depends on XBURST_ZRT && SPL_OS_BOOT && SPL_DM_SPI_FLASH
+	select SPL_LZO
+	help
+	  Falcon mode for Zeratul: SPL loads the tag's kernel and root
+	  filesystem itself and never starts U-Boot, unless that fails or the
+	  system asked for U-Boot through the CPM scratch register.
+
+	  SPL must be linked clear of the kernel's load address and of the
+	  addresses below, which the stock defconfigs are not.
+
 config XBURST_ZRT_RAMDISK_ADDR
 	hex "Address the Zeratul root filesystem is unpacked to"
 	depends on XBURST_ZRT

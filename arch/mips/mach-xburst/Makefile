@@ -37,6 +37,11 @@ obj-$(CONFIG_XBURST_ZRT)		+= zrt.o zrt-load.o
 obj-$(CONFIG_CMD_ZRT)		+= cmd_zrt.o
 endif
 
+# Zeratul falcon mode: SPL proper only, the TPL just brings up DDR.
+ifeq ($(CONFIG_SPL_BUILD),y)
+obj-$(CONFIG_SPL_XBURST_ZRT)	+= zrt.o zrt-load.o spl_zrt.o
+endif
+
 obj-$(CONFIG_SOC_A1)		+= a1/
 obj-$(CONFIG_SOC_T10)		+= t10/
 obj-$(CONFIG_SOC_T20)		+= t20/

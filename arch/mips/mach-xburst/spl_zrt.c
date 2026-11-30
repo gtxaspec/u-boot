@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Ingenic Zeratul: boot the tag's system straight from SPL.
+ *
+ * Any failure returns an error, which makes SPL go on to load U-Boot.
+ */
+
+#include <dm.h>
+#include <image.h>
+#include <malloc.h>
+#include <mapmem.h>
+#include <spl.h>
+#include <asm/io.h>
+#include <linux/lzo.h>
+#include <mach/lzma.h>
+#include <mach/zrt.h>
+
+/*
+ * The CPM scratch register outlives a reset. The running system stores a
+ * request there for the next boot to stop in U-Boot, and the loader answers.
+ */
+#define CPM_CPSPR		((void __iomem *)0xb0000034)
+#define CPM_CPSPPR		((void __iomem *)0xb0000038)
+#define CPSPPR_UNLOCK		0x5a5a
+#define CPSPR_BOOT_UBOOT	0x1a1a
+#define CPSPR_BOOT_UBOOT_ACK	0x3535
+
+#define ZRT_MAX_ARGS		256
+
+static char **zrt_argv;
+static int zrt_argc;
+static bool zrt_want_uboot;
+
+int spl_start_uboot(void)
+{
+	if (readl(CPM_CPSPR) == CPSPR_BOOT_UBOOT) {
+		writel(CPSPPR_UNLOCK, CPM_CPSPPR);
+		writel(CPSPR_BOOT_UBOOT_ACK, CPM_CPSPR);
+		writel(0, CPM_CPSPPR);
+		zrt_want_uboot = true;
+	}
+
+	return zrt_want_uboot;
+}
+
+void spl_mips_linux_legacy_args(int *argc, char ***argv)
+{
+	*argc = zrt_argc;
+	*argv = zrt_argv;
+}
+
+/* Split in place at blanks outside double quotes; argv[0] stays empty */
+static int zrt_split_args(char *args)
+{
+	bool quoted = false;
+
+	zrt_argv = calloc(ZRT_MAX_ARGS, sizeof(*zrt_argv));
+	if (!zrt_argv)
+		return -ENOMEM;
+
+	zrt_argc = 1;
+	while (*args && zrt_argc < ZRT_MAX_ARGS) {
+		while (*args == ' ')
+			args++;
+		if (!*args)
+			break;
+		zrt_argv[zrt_argc++] = args;
+		for (; *args && (quoted || *args != ' '); args++) {
+			if (*args == '"')
+				quoted = !quoted;
+		}
+		if (*args)
+			*args++ = '\0';
+	}
+
+	return 0;
+}
+
+static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
+			     struct spl_image_info *spl_image)
+{
+	ulong load = image_get_load(hdr);
+	size_t len = image_get_data_size(hdr);
+	void *dst = map_sysmem(load, 0);
+	size_t out = CONFIG_XBURST_ZRT_RAMDISK_ADDR - load;
+	int ret;
+
+	if (!image_check_os(hdr, IH_OS_LINUX))
+		return -EINVAL;
+
+	if (zrt_kernel_is_jzlzma(hdr)) {
+		ret = xburst_lzma_decompress(hdr + 1, len, dst, &out);
+	} else if (image_get_comp(hdr) == IH_COMP_LZO) {
+		ret = lzop_decompress((void *)(hdr + 1), len, dst, &out);
+	} else if (image_get_comp(hdr) == IH_COMP_NONE) {
+		memmove(dst, hdr + 1, len);
+		out = len;
+		ret = 0;
+	} else {
+		ret = -ENOSYS;
+	}
+	if (ret)
+		return -EIO;
+
+	spl_image->name = "Linux";
+	spl_image->os = IH_OS_LINUX;
+	spl_image->load_addr = load;
+	spl_image->entry_point = image_get_ep(hdr);
+	spl_image->size = out;
+
+	return 0;
+}
+
+static int zrt_boot_slot(struct spl_image_info *spl_image,
+			 struct udevice *flash, const struct zrt_tag *tag,
+			 int slot)
+{
+	const struct zrt_image *kernel = slot ? &tag->kernel2 : &tag->kernel;
+	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
+	struct legacy_img_hdr *hdr;
+	size_t packed, unpacked;
+	char *args;
+	int ret;
+
+	if (!kernel->size || !rootfs->size)
+		return -ENOENT;
+
+	ret = zrt_load_rootfs(flash, rootfs, &packed, &unpacked);
+	if (ret)
+		return ret;
+	ret = zrt_load_kernel(flash, kernel, &hdr);
+	if (ret)
+		return ret;
+	ret = zrt_unpack_kernel(hdr, spl_image);
+	if (ret)
+		return ret;
+
+	/* The kernel reads its arguments from here, so they are not freed */
+	args = zrt_bootargs(tag, slot, packed, unpacked);
+	if (!args)
+		return -ENOMEM;
+
+	return zrt_split_args(args);
+}
+
+static int spl_zrt_load_image(struct spl_image_info *spl_image,
+			      struct spl_boot_device *bootdev)
+{
+	struct udevice *flash;
+	struct zrt_tag tag;
+	void *buf;
+	int ret;
+
+	if (spl_start_uboot())
+		return -ECANCELED;
+
+	ret = zrt_read_tag(&flash, &buf, &tag);
+	if (!ret) {
+		ret = zrt_boot_slot(spl_image, flash, &tag, 0);
+		if (ret)
+			ret = zrt_boot_slot(spl_image, flash, &tag, 1);
+	}
+	/* Keeps the generic SPI loader off its own falcon path */
+	if (ret)
+		zrt_want_uboot = true;
+
+	return ret;
+}
+
+SPL_LOAD_IMAGE_METHOD("Zeratul tag", 0, BOOT_DEVICE_SPI, spl_zrt_load_image);

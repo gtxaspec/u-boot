@@ -30,9 +30,11 @@
 #include <linux/bitops.h>
 #include <linux/delay.h>
 #include <linux/kernel.h>
+#include <linux/sizes.h>
 #include <linux/string.h>
 #include <linux/time.h>
 #include <u-boot/crc.h>
+#include <mach/lzma.h>
 #include <mach/zrt.h>
 
 #define CPM_OPCR		0x24
@@ -53,11 +55,15 @@
 
 /* Shared with the RISC-V firmware and with the kernel's ISP driver */
 #define ZRT_STATE_SIZE		0xac
+/* One block per sensor */
+#define ZRT_STATE_STEP		0x1000
 #define ZRT_STATE_EV		0x74
 #define ZRT_STATE_NIGHT		0x9c
 #define ZRT_PARAM_EV		0x00
 #define ZRT_PARAM_NIGHT		0x10
 #define ZRT_PARAM_SENSOR	0x1c
+/* With two or three sensors: the second one's segment, and what follows moves */
+#define ZRT_PARAM_SENSOR1	0x20
 #define ZRT_PARAM_SETTING	0x20
 #define ZRT_PARAM_SETTING_DATA	0x34
 
@@ -187,6 +193,8 @@ struct zrt_light {
  * @param: the firmware's parameters, in the same block
  * @fw_max: space the tag has for the firmware, after its segment area
  * @setting_max: space it has for the sensor settings, after that
+ * @setting_max_multi: the same per sensor, in a tag for two or three
+ * @packed_tail: flash size of that space where a three-sensor tag packs it
  * @t23: T23 tag layouts and core
  */
 struct zrt_soc {
@@ -194,6 +202,8 @@ struct zrt_soc {
 	ulong param;
 	u32 fw_max;
 	u32 setting_max;
+	u32 setting_max_multi;
+	u32 packed_tail;
 	bool t23;
 };
 
@@ -337,9 +347,10 @@ static int zrt_sensor_program(struct zrt_priv *zrt,
 	return 0;
 }
 
-static void zrt_sensor_power(struct zrt_priv *zrt,
-			     const struct zrt_sensor *sensor)
+/* One clock, taken from the first sensor's segment, feeds every sensor */
+static void zrt_sensor_power(struct zrt_priv *zrt, const struct zrt_tag *tag)
 {
+	const struct zrt_sensor *sensor = tag->sensor[0];
 	struct udevice *bus;
 
 	if (sensor->mclk)
@@ -362,7 +373,7 @@ static void zrt_sensor_power(struct zrt_priv *zrt,
 	}
 
 	/* The firmware talks to the sensor over I2C but sets nothing up */
-	if (zrt->layout->both_i2c) {
+	if (zrt->layout->both_i2c || tag->sensors > 1) {
 		uclass_get_device_by_seq(UCLASS_I2C, 0, &bus);
 		uclass_get_device_by_seq(UCLASS_I2C, 1, &bus);
 	} else {
@@ -443,12 +454,14 @@ static bool zrt_wl_on_level(struct zrt_priv *zrt, const struct zrt_ae_table *ae)
 	return zrt->soc->t23 ? ae->wl_level : !ae->wl_level;
 }
 
-/* Infrared LED and IR-cut filter for day or night */
+/*
+ * Infrared LED and IR-cut filter of one sensor, from its own table, for day
+ * or night. What the tag says about PWM is in the first sensor's table only.
+ */
 static void zrt_set_infrared(struct zrt_priv *zrt,
-			     const struct zrt_light *light, bool night)
+			     const struct zrt_light *light,
+			     const struct zrt_ae_table *ae, bool night)
 {
-	const struct zrt_ae_table *ae = light->ae;
-
 	if (zrt_led_mode_valid(zrt, ae) && ae->led_gpio > 0) {
 		if (night && zrt_led_pwm(zrt, light))
 			zrt_pwm_on(zrt, light, &zrt_ae_t23(light)->pwm_led);
@@ -479,14 +492,13 @@ static void zrt_set_infrared(struct zrt_priv *zrt,
 
 /* Light the scene with the white LED and stay in day mode */
 static void zrt_set_white_light(struct zrt_priv *zrt,
-				const struct zrt_light *light, bool on)
+				const struct zrt_light *light,
+				const struct zrt_ae_table *ae, bool on)
 {
-	const struct zrt_ae_table *ae = light->ae;
-
 	if (ae->wl_gpio == -1 || ae->wl_level == -1)
 		return;
 
-	zrt_set_infrared(zrt, light, false);
+	zrt_set_infrared(zrt, light, ae, false);
 	if (on && light->pwm && ae->led_mode < 2)
 		zrt_pwm_on(zrt, light, &zrt_ae_t23(light)->pwm_wl);
 	else
@@ -606,21 +618,53 @@ static struct zrt_priv *zrt_get(void)
 	return dev_get_priv(dev);
 }
 
+/*
+ * Read what follows the segment area: the firmware, then the settings of each
+ * sensor. A tag for three sensors has all of it packed, which nothing but
+ * the stream's own header tells.
+ */
+static int zrt_read_tail(struct zrt_priv *zrt, const struct zrt_tag *tag,
+			 void *buf, size_t len)
+{
+	u32 offs = CONFIG_XBURST_ZRT_TAG_OFFSET + tag->area;
+	void *packed = buf + tag->area + ALIGN(len, SZ_4K);
+	size_t unpacked;
+	u32 head[2];
+	int ret;
+
+	ret = zrt_flash_read(offs, sizeof(head), head);
+	if (ret)
+		return ret;
+	if (!zrt->soc->packed_tail || tag->sensors < ZRT_MAX_SENSORS ||
+	    head[1] != len)
+		return zrt_flash_read(offs, len, buf + tag->area);
+
+	ret = zrt_flash_read(offs, zrt->soc->packed_tail, packed);
+	if (ret)
+		return ret;
+
+	return xburst_lzma_decompress(packed, zrt->soc->packed_tail,
+				      buf + tag->area, &unpacked);
+}
+
 int zrt_fast_start(struct zrt_tag *tag)
 {
 	void *buf = map_sysmem(CONFIG_XBURST_ZRT_TAG_ADDR, 0);
-	const struct zrt_sensor *sensor = tag->sensor;
+	const struct zrt_ae_table *ae = tag->ae_table[0];
 	struct zrt_priv *zrt = zrt_get();
+	/* With a second sensor its segment gets a word, and the rest moves */
+	u32 shift = tag->sensors > 1 ? 4 : 0;
 	const struct zrt_blob *fw, *setting;
 	struct zrt_light light;
 	void *param, *state;
 	bool night, white;
+	u32 setting_max;
 	u32 mv, ev;
-	int ret;
+	int i, ret;
 
 	if (!zrt)
 		return -ENODEV;
-	if (!sensor || !tag->ae_table)
+	if (!tag->sensor[0] || !ae)
 		return -ENOENT;
 
 	/*
@@ -637,79 +681,116 @@ int zrt_fast_start(struct zrt_tag *tag)
 	else
 		return -EPROTONOSUPPORT;
 
+	setting_max = zrt->soc->setting_max;
+	if (tag->sensors > 1) {
+		if (!zrt->soc->setting_max_multi)
+			return -EPROTONOSUPPORT;
+		setting_max = zrt->soc->setting_max_multi;
+	}
+
 	fw = buf + tag->area;
 	setting = buf + tag->area + zrt->soc->fw_max;
 	param = (void *)zrt->soc->param;
 	state = (void *)zrt->soc->state;
 
-	ret = zrt_flash_read(CONFIG_XBURST_ZRT_TAG_OFFSET + tag->area,
-			     zrt->soc->fw_max + zrt->soc->setting_max,
-			     buf + tag->area);
+	ret = zrt_read_tail(zrt, tag, buf,
+			    zrt->soc->fw_max + tag->sensors * setting_max);
 	if (ret)
 		return ret;
 
-	memset(param, 0, ZRT_PARAM_SETTING_DATA);
+	memset(param, 0, ZRT_PARAM_SETTING_DATA + shift);
 	writel(0x400, param + 0x00);
 	writel(0x400, param + 0x04);
 	writel(0x400, param + 0x08);
 	writel(0x400, param + 0x0c);
 	writel(0x100, param + 0x14);
 	writel(0x100, param + 0x18);
-	writel(250, param + 0x24);
-	writel(100, param + 0x28);
-	writel(0x200, param + 0x2c);
-	writel(0x200, param + 0x30);
+	writel(250, param + 0x24 + shift);
+	writel(100, param + 0x28 + shift);
+	writel(0x200, param + 0x2c + shift);
+	writel(0x200, param + 0x30 + shift);
 	if (zrt->soc->t23)
 		memset(state, 0, ZRT_STATE_SIZE);
 
-	light.ae = tag->ae_table;
+	light.ae = ae;
 	light.pwm = strstr(tag->env, "pwm_duty=");
 	light.pwm_duty = zrt_env_uint(tag->env, "pwm_duty=", 50);
 	light.pwm_freq = zrt_env_uint(tag->env, "pwm_freq=", 80000) ?: 80000;
 	if (zrt->soc->t23 && zrt_ae_t23(&light)->pwm.enable == 1)
 		zrt_pwm_on(zrt, &light, &zrt_ae_t23(&light)->pwm);
 
-	zrt_sensor_power(zrt, sensor);
-	writel((ulong)sensor, param + ZRT_PARAM_SENSOR);
+	zrt_sensor_power(zrt, tag);
+	writel((ulong)tag->sensor[0], param + ZRT_PARAM_SENSOR);
+	if (tag->sensors > 1)
+		writel((ulong)tag->sensor[1], param + ZRT_PARAM_SENSOR1);
 
-	mv = zrt_read_light(zrt, light.ae);
-	night = zrt_night_mode(tag, light.ae, "ir_mode=", mv);
-	if (zrt->soc->t23) {
+	/* One light reading and one decision for all sensors */
+	mv = zrt_read_light(zrt, ae);
+	night = zrt_night_mode(tag, ae, "ir_mode=", mv);
+	if (zrt->soc->t23)
 		/* White light is its own env key, and only lit at night */
 		white = strstr(tag->env, "wl_mode=") && night &&
-			zrt_night_mode(tag, light.ae, "wl_mode=", mv);
-		ev = zrt_start_ev(zrt, light.ae, mv, night);
-	} else {
-		white = zrt_env_is(tag->env, "ir_mode=", "led");
-		ev = zrt_start_ev(zrt, light.ae, mv, night && !white);
-	}
-	if (white)
-		zrt_set_white_light(zrt, &light, night);
+			zrt_night_mode(tag, ae, "wl_mode=", mv);
 	else
-		zrt_set_infrared(zrt, &light, night);
+		white = zrt_env_is(tag->env, "ir_mode=", "led");
 
 	writel(white ? ZRT_NIGHT_WHITE_LIGHT : night, param + ZRT_PARAM_NIGHT);
 	writel(white ? ZRT_NIGHT_WHITE_LIGHT : night, state + ZRT_STATE_NIGHT);
-	writel(ev, param + ZRT_PARAM_EV);
-	writel(ev, state + ZRT_STATE_EV);
-	log_debug("zrt: light %u mV, night %d, ev %u\n", mv, night, ev);
 
-	tag->sensor_setting_fw = zrt_blob_ok(setting, zrt->soc->setting_max) ?
-				 0 : -1;
+	/*
+	 * Each sensor has its own LEDs, IR-cut filter and exposure table, and
+	 * a state block of its own for the exposure. (The vendor's loader
+	 * puts the third sensor's into the second one's block, where the
+	 * kernel does not look for it.)
+	 */
+	for (i = 0; i < tag->sensors; i++) {
+		ae = tag->ae_table[i];
 
-	/* No firmware is no error: the sensor is then programmed from here */
+		ev = zrt_start_ev(zrt, ae, mv,
+				  night && (zrt->soc->t23 || !white));
+		if (white)
+			zrt_set_white_light(zrt, &light, ae, night);
+		else
+			zrt_set_infrared(zrt, &light, ae, night);
+
+		if (!i)
+			writel(ev, param + ZRT_PARAM_EV);
+		writel(ev, state + i * ZRT_STATE_STEP + ZRT_STATE_EV);
+		log_debug("zrt: sensor %d: light %u mV, night %d, ev %u\n",
+			  i, mv, night, ev);
+	}
+
+	tag->sensor_setting_fw = 0;
+	for (i = 0; i < tag->sensors; i++) {
+		if (!zrt_blob_ok((void *)setting + i * setting_max,
+				 setting_max))
+			tag->sensor_setting_fw = -1;
+	}
+
+	/*
+	 * No firmware is no error: the sensors are then programmed from
+	 * here. One that does not answer does not keep the others off.
+	 */
 	if (!zrt_fw_present(zrt, fw)) {
 		tag->riscv_fw = 0;
-		tag->sensor_i2c_error = zrt_sensor_program(zrt, sensor) ? -1 : 0;
+		tag->sensor_i2c_error = 0;
+		for (i = 0; i < tag->sensors; i++) {
+			if (zrt_sensor_program(zrt, tag->sensor[i]))
+				tag->sensor_i2c_error = -1;
+		}
+
 		return tag->sensor_i2c_error;
 	}
 
+	/* The firmware gets the first sensor's settings and finds the rest */
 	tag->riscv_fw = -1;
-	if (!zrt_blob_ok(fw, zrt->soc->fw_max) || tag->sensor_setting_fw)
+	if (!zrt_blob_ok(fw, zrt->soc->fw_max) ||
+	    !zrt_blob_ok(setting, setting_max))
 		return -EINVAL;
 
-	memcpy(param + ZRT_PARAM_SETTING_DATA, setting, zrt->soc->setting_max);
-	writel((ulong)param + ZRT_PARAM_SETTING_DATA, param + ZRT_PARAM_SETTING);
+	memcpy(param + ZRT_PARAM_SETTING_DATA + shift, setting, setting_max);
+	writel((ulong)param + ZRT_PARAM_SETTING_DATA + shift,
+	       param + ZRT_PARAM_SETTING + shift);
 	if (zrt->soc->t23)
 		zrt_start_core_t23(zrt, fw);
 	else
@@ -774,6 +855,8 @@ static const struct zrt_soc zrt_soc_t23 = {
 	.param = 0xa3f18000,
 	.fw_max = 0x1a000,
 	.setting_max = 0x2e000,
+	.setting_max_multi = 0x2d000,
+	.packed_tail = 0x40000,
 	.t23 = true,
 };
 

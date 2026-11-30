@@ -15,6 +15,14 @@
 /* Segment area sizes the vendor tag generator can produce */
 static const u32 zrt_areas[] = { 0x10000, 0x14000, 0x18000 };
 
+static const u32 zrt_sensor_magic[ZRT_MAX_SENSORS] = {
+	ZRT_SEG_SENSOR, ZRT_SEG_SENSOR1, ZRT_SEG_SENSOR2,
+};
+
+static const u32 zrt_ae_table_magic[ZRT_MAX_SENSORS] = {
+	ZRT_SEG_AE_TABLE, ZRT_SEG_AE_TABLE1, ZRT_SEG_AE_TABLE2,
+};
+
 /*
  * Segments are found by magic, not by offset: the offsets move with the number
  * of sensors. The first hit is the primary copy, the second the backup.
@@ -66,7 +74,7 @@ static int zrt_extent(const char *info, const char *key, struct zrt_image *img)
 
 int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag)
 {
-	char *info;
+	char *info, *seg;
 	bool backup;
 	int i, ret;
 
@@ -82,6 +90,7 @@ int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag)
 		if (len >= zrt_areas[i] &&
 		    get_unaligned_le32(buf + zrt_areas[i] - 4) == ZRT_TAG_END) {
 			tag->area = zrt_areas[i];
+			tag->sensors = i + 1;
 			break;
 		}
 	}
@@ -107,15 +116,27 @@ int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag)
 	if (strncmp(tag->env, "senv", 4) && !strncmp(tag->env + 4, "senv", 4))
 		tag->env += 4;
 
-	tag->sensor = zrt_segment(buf, tag->area, ZRT_SEG_SENSOR, &backup);
-	if (tag->sensor) {
-		tag->sensor -= 4;
-		if (backup)
-			tag->backup |= ZRT_BACKUP_SENSOR;
+	/*
+	 * A tag may come without the first sensor's segments: it then boots
+	 * without the fast start. Further sensors have to be described.
+	 */
+	for (i = 0; i < tag->sensors; i++) {
+		seg = zrt_segment(buf, tag->area, zrt_sensor_magic[i], &backup);
+		if (seg) {
+			tag->sensor[i] = seg - 4;
+			if (backup)
+				tag->backup |= ZRT_BACKUP_SENSOR;
+		} else if (i) {
+			return -ENOENT;
+		}
+
+		seg = zrt_segment(buf, tag->area, zrt_ae_table_magic[i],
+				  &backup);
+		if (seg)
+			tag->ae_table[i] = seg - 4;
+		else if (i)
+			return -ENOENT;
 	}
-	tag->ae_table = zrt_segment(buf, tag->area, ZRT_SEG_AE_TABLE, &backup);
-	if (tag->ae_table)
-		tag->ae_table -= 4;
 	tag->riscv_fw = -1;
 	tag->sensor_setting_fw = -1;
 

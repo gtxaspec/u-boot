@@ -11,14 +11,15 @@ maintainers:
 
 description: |
   What the boot loader of a Zeratul fast-boot camera drives before the kernel
-  is loaded: the image sensor's clock, power and reset, the light sensor, the
+  is loaded: the image sensors' clock, power and reset, the light sensor, the
   infrared LED, and the SoC's RISC-V core, which runs the sensor firmware
   while Linux boots. The node is the core's control registers; the rest of
   it says what the board has around the sensor.
 
   The Zeratul tag in flash names other GPIOs (LEDs, IR-cut filter, the power-up
-  sequence of newer tags), the I2C bus of the sensor and PWM channels by
-  number. Buses are found through the i2cN aliases.
+  sequence of newer tags), the I2C bus of each sensor and PWM channels by
+  number. Buses are found through the i2cN aliases; a camera with more than
+  one sensor needs both i2c0 and i2c1.
 
   U-Boot only: Linux has no use for it.
 
@@ -48,7 +49,10 @@ properties:
     description: clock and power management unit, for its idle control
 
   pinctrl-0:
-    description: the sensor's clock pin, and its data pins if it is parallel
+    description: |
+      The sensors' clock pin, and the data pins of a parallel sensor. The
+      second I2C bus shares two pins with the parallel port: it is set up
+      after this device and wins them.
 
   pinctrl-names:
     const: default
@@ -67,7 +71,8 @@ properties:
 
   reset-gpios:
     maxItems: 1
-    description: sensor reset, for tags that do not describe it
+    description: sensor reset, common to all sensors, for tags that do not
+      describe it
 
 required:
   - compatible

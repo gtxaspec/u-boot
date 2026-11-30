@@ -44,6 +44,7 @@ Example
 
     => zrt info
     area:    64 KiB, backup segments in use: 0x0
+    sensors: 1
     cmdline: console=ttyS1,115200n8 mem=30M@0x0 rmem=28M@0x1E00000 root=/dev/ram0 rw rdinit=/linuxrc
     env:     senv;[HW];init_vw=1920;init_vh=1080;nrvbs=2;mode=0;debug=0;eenv;
     kernel:  0x500000 @ 0x98000

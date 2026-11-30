@@ -22,10 +22,16 @@
 #define ZRT_TAG_AREA_MAX	0x18000
 
 #define ZRT_SEG_SENSOR		0x534e4553	/* "SENS" */
+#define ZRT_SEG_SENSOR1		0x314e4553	/* "SEN1" */
+#define ZRT_SEG_SENSOR2		0x324e4553	/* "SEN2" */
 #define ZRT_SEG_CMDLINE		0x4c444d43	/* "CMDL" */
 #define ZRT_SEG_ENV		0x49564e45	/* "ENVI" */
 #define ZRT_SEG_BOOTINFO	0x46495442	/* "BTIF" */
 #define ZRT_SEG_AE_TABLE	0x42415441	/* "ATAB" */
+#define ZRT_SEG_AE_TABLE1	0x31415441	/* "ATA1" */
+#define ZRT_SEG_AE_TABLE2	0x32415441	/* "ATA2" */
+
+#define ZRT_MAX_SENSORS		3
 
 /* Bits of zrt_tag.backup: the segment was taken from its backup copy */
 #define ZRT_BACKUP_HEAD		BIT(0)
@@ -47,6 +53,7 @@ struct zrt_image {
 /**
  * struct zrt_tag - what the loader needs from a tag
  * @area: size of the segment area
+ * @sensors: number of image sensors, which the area size tells
  * @cmdline: kernel command line
  * @env: vendor environment string ("senv;...;eenv;"), appended to the
  *	command line
@@ -55,14 +62,15 @@ struct zrt_image {
  * @kernel2: second slot; sizes are zero when the tag has none
  * @rootfs2: see @kernel2
  * @backup: ZRT_BACKUP_* bits
- * @sensor: sensor init segment, NULL when missing
- * @ae_table: start exposure table segment, NULL when missing
+ * @sensor: sensor init segments; that of the first sensor is NULL when missing
+ * @ae_table: start exposure table segments, likewise
  * @riscv_fw: -1 when the RISC-V firmware was unusable or not looked at
  * @sensor_setting_fw: 0 when the sensor settings were good, else -1
- * @sensor_i2c_error: -1 when the loader failed to program the sensor
+ * @sensor_i2c_error: -1 when the loader failed to program a sensor
  */
 struct zrt_tag {
 	u32 area;
+	unsigned int sensors;
 	const char *cmdline;
 	const char *env;
 	struct zrt_image kernel;
@@ -70,8 +78,8 @@ struct zrt_tag {
 	struct zrt_image kernel2;
 	struct zrt_image rootfs2;
 	u32 backup;
-	const void *sensor;
-	const void *ae_table;
+	const void *sensor[ZRT_MAX_SENSORS];
+	const void *ae_table[ZRT_MAX_SENSORS];
 	int riscv_fw;
 	int sensor_setting_fw;
 	int sensor_i2c_error;

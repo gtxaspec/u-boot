@@ -45,6 +45,30 @@ vendor SDK. The formats of the 2024 and 2025 SDKs name themselves with a
 version string ("V1.0.0", "V4.0.0") in the head segment and are supported.
 Tags without a known version string are booted without the fast start.
 
+Two and three sensors
+---------------------
+
+T23 tags can describe up to three image sensors. The size of the segment
+area tells how many:
+
+=======  ============  ==========================  ======================
+Sensors  Segment area  Sensor segments             Exposure tables
+=======  ============  ==========================  ======================
+1        64 KiB        SENS                        ATAB
+2        80 KiB        SENS, SEN1                  ATAB, ATA1
+3        96 KiB        SENS, SEN1, SEN2            ATAB, ATA1, ATA2
+=======  ============  ==========================  ======================
+
+One firmware serves all sensors, and each sensor has settings of its own
+after it, so the tag grows: 544 KiB for two sensors. A tag for three has
+everything after the segment area packed for the SoC's LZMA engine and stays
+at 352 KiB.
+
+The sensors share the clock, which the first one's segment sets, and the
+light sensor. Each has its own I2C address, on either bus, its own power-up
+sequence, LEDs, IR-cut filter and start exposure. The board has to make both
+I2C buses available.
+
 Booting
 -------
 

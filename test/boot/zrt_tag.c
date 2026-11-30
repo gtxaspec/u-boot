@@ -37,6 +37,14 @@ static void *make_tag(u32 area)
 	put_segment(tag, 0x3000, ZRT_SEG_ENV, ENV);
 	put_segment(tag, 0x4000, ZRT_SEG_BOOTINFO, BOOTINFO);
 	put_segment(tag, 0x6000, ZRT_SEG_AE_TABLE, NULL);
+	if (area > SZ_64K) {
+		put_segment(tag, 0x5000, ZRT_SEG_SENSOR1, NULL);
+		put_segment(tag, 0x7000, ZRT_SEG_AE_TABLE1, NULL);
+	}
+	if (area > SZ_64K + SZ_16K) {
+		put_segment(tag, 0x8000, ZRT_SEG_SENSOR2, NULL);
+		put_segment(tag, 0x9000, ZRT_SEG_AE_TABLE2, NULL);
+	}
 
 	return tag;
 }
@@ -59,8 +67,10 @@ static int zrt_tag_basic(struct unit_test_state *uts)
 	ut_asserteq(0x598000, tag.rootfs.offset);
 	ut_asserteq(0, tag.kernel2.size);
 	ut_asserteq(0, tag.rootfs2.size);
-	ut_asserteq_ptr(buf + 0x1000, tag.sensor);
-	ut_asserteq_ptr(buf + 0x6000, tag.ae_table);
+	ut_asserteq(1, tag.sensors);
+	ut_asserteq_ptr(buf + 0x1000, tag.sensor[0]);
+	ut_asserteq_ptr(buf + 0x6000, tag.ae_table[0]);
+	ut_assertnull(tag.sensor[1]);
 	free(buf);
 
 	return 0;
@@ -103,6 +113,18 @@ static int zrt_tag_area(struct unit_test_state *uts)
 		ut_assertnonnull(buf);
 		ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
 		ut_asserteq(areas[i], tag.area);
+		ut_asserteq(i + 2, tag.sensors);
+		ut_asserteq_ptr(buf + 0x5000, tag.sensor[1]);
+		ut_asserteq_ptr(buf + 0x7000, tag.ae_table[1]);
+		if (i) {
+			ut_asserteq_ptr(buf + 0x8000, tag.sensor[2]);
+			ut_asserteq_ptr(buf + 0x9000, tag.ae_table[2]);
+		}
+
+		/* Every further sensor has to be described */
+		memset(buf + 0x7000, 0xff, ZRT_TAG_SEGMENT);
+		ut_asserteq(-ENOENT,
+			    zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
 		free(buf);
 	}
 

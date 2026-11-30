@@ -93,6 +93,7 @@ static int do_zrt_info(struct cmd_tbl *cmdtp, int flag, int argc,
 
 	printf("area:    %u KiB, backup segments in use: %#x\n",
 	       tag.area / SZ_1K, tag.backup);
+	printf("sensors: %u\n", tag.sensors);
 	printf("cmdline: %s\n", tag.cmdline);
 	printf("env:     %s\n", tag.env);
 	printf("kernel:  %#x @ %#x\n", tag.kernel.size, tag.kernel.offset);

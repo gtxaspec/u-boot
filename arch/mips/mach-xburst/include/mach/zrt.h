@@ -98,6 +98,24 @@ int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag);
 int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag);
 
 /**
+ * zrt_fast_start() - power the sensor and start the RISC-V firmware
+ * @flash: flash device
+ * @tag: parsed tag; riscv_fw and sensor_setting_fw are set
+ *
+ * A failure is not fatal: the kernel then brings the sensor up by itself.
+ *
+ * Return: 0 when the firmware runs, or a negative error
+ */
+#if CONFIG_IS_ENABLED(XBURST_ZRT_FAST_START)
+int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag);
+#else
+static inline int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
+{
+	return -ENOSYS;
+}
+#endif
+
+/**
  * zrt_load_rootfs() - read and unpack a root filesystem
  * @flash: flash device
  * @img: its extent

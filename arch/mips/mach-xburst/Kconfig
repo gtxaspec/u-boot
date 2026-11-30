@@ -295,6 +295,35 @@ config XBURST_ZRT_TAG_ADDR
 	help
 	  The vendor kernel's ISP driver reads the tag from this address.
 
+config XBURST_ZRT_FAST_START
+	bool "Zeratul fast start: sensor and RISC-V firmware"
+	depends on XBURST_ZRT && SOC_T31
+	help
+	  Before loading the kernel, power the image sensor, read the light
+	  sensor, set the IR-cut filter and LEDs for day or night, and start
+	  the tag's firmware on the SoC's RISC-V core, so that exposure and
+	  white balance have settled by the time the kernel takes over.
+
+config SPL_XBURST_ZRT_FAST_START
+	bool "Zeratul fast start in SPL"
+	depends on XBURST_ZRT_FAST_START && SPL_XBURST_ZRT
+	select SPL_CRC32
+	default y
+
+config XBURST_ZRT_SENSOR_POWER_GPIO
+	int "Zeratul sensor power GPIO"
+	depends on XBURST_ZRT_FAST_START
+	default 78
+	help
+	  Driven high to power the sensor: 32 * port + pin, -1 for none.
+
+config XBURST_ZRT_SENSOR_RESET_GPIO
+	int "Zeratul sensor reset GPIO"
+	depends on XBURST_ZRT_FAST_START
+	default 18
+	help
+	  Pulsed low to reset the sensor: 32 * port + pin, -1 for none.
+
 config CMD_ZRT
 	bool "zrt command"
 	depends on XBURST_ZRT

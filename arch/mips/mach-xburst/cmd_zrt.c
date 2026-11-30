@@ -118,6 +118,8 @@ static int do_zrt_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 	if (zrt_read_tag(&flash, &tag))
 		return CMD_RET_FAILURE;
 
+	zrt_fast_start(flash, &tag);
+
 	if (argc > 1) {
 		slot = dectoul(argv[1], NULL);
 		if (slot != 1 && slot != 2)

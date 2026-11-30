@@ -155,6 +155,7 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 
 	ret = zrt_read_tag(&flash, &tag);
 	if (!ret) {
+		zrt_fast_start(flash, &tag);
 		ret = zrt_boot_slot(spl_image, flash, &tag, 0);
 		if (ret)
 			ret = zrt_boot_slot(spl_image, flash, &tag, 1);

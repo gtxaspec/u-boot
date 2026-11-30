@@ -34,6 +34,7 @@ obj-$(CONFIG_SET_DFU_ALT_INFO)	+= dfu.o
 obj-$(CONFIG_XBURST_MAC_FROM_EFUSE)	+= ethaddr.o
 obj-$(CONFIG_XBURST_LZMA)	+= lzma.o
 obj-$(CONFIG_XBURST_ZRT)		+= zrt.o zrt-load.o
+obj-$(CONFIG_XBURST_ZRT_FAST_START)	+= zrt-start.o
 obj-$(CONFIG_CMD_ZRT)		+= cmd_zrt.o
 endif
 
@@ -41,6 +42,7 @@ endif
 ifeq ($(CONFIG_SPL_BUILD),y)
 obj-$(CONFIG_SPL_XBURST_LZMA)	+= lzma.o
 obj-$(CONFIG_SPL_XBURST_ZRT)	+= zrt.o zrt-load.o spl_zrt.o
+obj-$(CONFIG_SPL_XBURST_ZRT_FAST_START)	+= zrt-start.o
 endif
 
 obj-$(CONFIG_SOC_A1)		+= a1/

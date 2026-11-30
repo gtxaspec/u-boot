@@ -118,6 +118,7 @@ static const struct t31_clk_desc t31_clks[T31_CLK_COUNT] = {
 	[T31_CLK_SMB0] = { 0, 0, 0, 0, CPM_CLKGR0, 7 },
 	[T31_CLK_SMB1] = { 0, 0, 0, 0, CPM_CLKGR0, 8 },
 	[T31_CLK_UART1] = { 0, 0, 0, 0, CPM_CLKGR0, 15 },
+	[T31_CLK_SADC]  = { 0, 0, 0, 0, CPM_CLKGR0, 13 },
 	[T31_CLK_OTG]  = { 0, 0, 0, 0, CPM_CLKGR0, 3 },
 	[T31_CLK_TCU]  = { 0, 0, 0, 0, CPM_CLKGR0, 30 },
 	[T31_CLK_OST]  = { 0, 0, 0, 0, CPM_CLKGR1, 11 },

@@ -102,6 +102,7 @@ static const struct t23_clk_desc t23_clks[T23_CLK_COUNT] = {
 	[T23_CLK_SMB0] = { 0, 0, 0, 0, CPM_CLKGR0, 7 },
 	[T23_CLK_SMB1] = { 0, 0, 0, 0, CPM_CLKGR0, 8 },
 	[T23_CLK_UART1] = { 0, 0, 0, 0, CPM_CLKGR0, 15 },
+	[T23_CLK_SADC]  = { 0, 0, 0, 0, CPM_CLKGR0, 13 },
 	[T23_CLK_OTG]  = { 0, 0, 0, 0, CPM_CLKGR0, 3 },
 	[T23_CLK_TCU]  = { 0, 0, 0, 0, CPM_CLKGR0, 30 },
 	[T23_CLK_OST]  = { 0, 0, 0, 0, CPM_CLKGR1, 11 },

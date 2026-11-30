@@ -1298,10 +1298,13 @@ S:	Maintained
 F:	arch/mips/dts/*isvp*
 F:	arch/mips/mach-xburst/
 F:	board/ingenic/
+F:	boot/zrt_tag.c
 F:	configs/isvp_*_defconfig
 F:	doc/device-tree-bindings/memory-controllers/ingenic,*-ddr-*.yaml
 F:	drivers/ram/ingenic/
 F:	include/configs/isvp-*.h
+F:	include/zrt_tag.h
+F:	test/boot/zrt_tag.c
 
 MIPS JZ4780
 M:	Ezequiel Garcia <ezequiel@collabora.com>

@@ -275,13 +275,14 @@ config XBURST_ZRT
 	depends on SOC_T31 || SOC_T23
 	depends on DM_SPI_FLASH && LEGACY_IMAGE_FORMAT
 	select LZO
+	select ZRT_TAG
 	help
 	  Zeratul firmware keeps a "tag" partition after the bootloader that
 	  names the kernel and root filesystem to boot, carries the kernel
 	  command line, and holds the sensor and image-tuning data of the
-	  vendor's fast-boot scheme. Enable this to read it and load what it
-	  names: a legacy uImage kernel and a compressed initramfs that is
-	  unpacked by the loader and handed over as rd_start/rd_size.
+	  vendor's fast-boot scheme. Enable this to load what it names: a
+	  legacy uImage kernel and a compressed initramfs that is unpacked by
+	  the loader and handed over as rd_start/rd_size.
 
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"
@@ -336,6 +337,7 @@ config SPL_XBURST_ZRT
 	bool "Boot Zeratul systems straight from SPL"
 	depends on XBURST_ZRT && SPL_OS_BOOT && SPL_DM_SPI_FLASH
 	select SPL_LZO
+	select SPL_ZRT_TAG
 	help
 	  Falcon mode for Zeratul: SPL loads the tag's kernel and root
 	  filesystem itself and never starts U-Boot, unless that fails or the

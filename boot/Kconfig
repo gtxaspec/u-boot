@@ -4,6 +4,22 @@ source "lib/efi_loader/Kconfig"
 
 menu "Boot images"
 
+config ZRT_TAG
+	bool "Ingenic Zeratul tag"
+	help
+	  Zeratul firmware for Ingenic camera SoCs keeps a "tag" partition
+	  next to the bootloader. It names the kernel and root filesystem to
+	  boot, carries the kernel command line and holds the sensor and
+	  image-tuning data of the vendor's fast-boot scheme. This enables the
+	  parser for it.
+
+config SPL_ZRT_TAG
+	bool "Ingenic Zeratul tag in SPL"
+	depends on SPL
+	help
+	  Enables the Zeratul tag parser in SPL, for boards that boot the
+	  tag's system from there.
+
 config ANDROID_BOOT_IMAGE
 	bool "Android Boot Images"
 	default y if FASTBOOT

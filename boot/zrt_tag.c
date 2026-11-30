@@ -6,10 +6,11 @@
 #include <errno.h>
 #include <log.h>
 #include <vsprintf.h>
+#include <zrt_tag.h>
 #include <asm/unaligned.h>
+#include <linux/kernel.h>
 #include <linux/sizes.h>
 #include <linux/string.h>
-#include <mach/zrt.h>
 
 /* Segment area sizes the vendor tag generator can produce */
 static const u32 zrt_areas[] = { 0x10000, 0x14000, 0x18000 };

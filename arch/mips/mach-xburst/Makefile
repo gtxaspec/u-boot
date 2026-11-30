@@ -33,7 +33,7 @@ obj-y				+= efuse.o
 obj-$(CONFIG_SET_DFU_ALT_INFO)	+= dfu.o
 obj-$(CONFIG_XBURST_MAC_FROM_EFUSE)	+= ethaddr.o
 obj-$(CONFIG_XBURST_LZMA)	+= lzma.o
-obj-$(CONFIG_XBURST_ZRT)		+= zrt.o zrt-load.o
+obj-$(CONFIG_XBURST_ZRT)		+= zrt-load.o
 obj-$(CONFIG_XBURST_ZRT_FAST_START)	+= zrt-start.o
 obj-$(CONFIG_CMD_ZRT)		+= cmd_zrt.o
 endif
@@ -41,7 +41,7 @@ endif
 # Zeratul falcon mode: SPL proper only, the TPL just brings up DDR.
 ifeq ($(CONFIG_SPL_BUILD),y)
 obj-$(CONFIG_SPL_XBURST_LZMA)	+= lzma.o
-obj-$(CONFIG_SPL_XBURST_ZRT)	+= zrt.o zrt-load.o spl_zrt.o
+obj-$(CONFIG_SPL_XBURST_ZRT)	+= zrt-load.o spl_zrt.o
 obj-$(CONFIG_SPL_XBURST_ZRT_FAST_START)	+= zrt-start.o
 endif
 

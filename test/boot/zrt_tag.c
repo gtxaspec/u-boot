@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Tests for the Ingenic Zeratul tag parser. All start with 'zrt_tag'
+ */
+
+#include <malloc.h>
+#include <zrt_tag.h>
+#include <asm/unaligned.h>
+#include <linux/sizes.h>
+#include <linux/string.h>
+#include <test/ut.h>
+#include "bootstd_common.h"
+
+#define CMDLINE		"console=ttyS1,115200n8 mem=64M@0x0 root=/dev/ram0"
+#define ENV		"senv;[HW];init_vw=1920;eenv;"
+#define BOOTINFO	"kernel=5M@0x98000 rootfs=3072K@0x598000"
+
+static void put_segment(void *tag, u32 offs, u32 magic, const char *str)
+{
+	put_unaligned_le32(magic, tag + offs);
+	if (str)
+		strcpy(tag + offs + 4, str);
+}
+
+/* An erased flash with a head, an end marker and the segments a boot needs */
+static void *make_tag(u32 area)
+{
+	void *tag = malloc(ZRT_TAG_AREA_MAX);
+
+	if (!tag)
+		return NULL;
+	memset(tag, 0xff, ZRT_TAG_AREA_MAX);
+	put_unaligned_le32(ZRT_TAG_HEAD, tag);
+	put_unaligned_le32(ZRT_TAG_END, tag + area - 4);
+	put_segment(tag, 0x1000, ZRT_SEG_SENSOR, NULL);
+	put_segment(tag, 0x2000, ZRT_SEG_CMDLINE, CMDLINE);
+	put_segment(tag, 0x3000, ZRT_SEG_ENV, ENV);
+	put_segment(tag, 0x4000, ZRT_SEG_BOOTINFO, BOOTINFO);
+	put_segment(tag, 0x6000, ZRT_SEG_AE_TABLE, NULL);
+
+	return tag;
+}
+
+/* A complete single-sensor tag */
+static int zrt_tag_basic(struct unit_test_state *uts)
+{
+	void *buf = make_tag(SZ_64K);
+	struct zrt_tag tag;
+
+	ut_assertnonnull(buf);
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq(SZ_64K, tag.area);
+	ut_asserteq(0, tag.backup);
+	ut_asserteq_str(CMDLINE, tag.cmdline);
+	ut_asserteq_str(ENV, tag.env);
+	ut_asserteq(5 * SZ_1M, tag.kernel.size);
+	ut_asserteq(0x98000, tag.kernel.offset);
+	ut_asserteq(3 * SZ_1M, tag.rootfs.size);
+	ut_asserteq(0x598000, tag.rootfs.offset);
+	ut_asserteq(0, tag.kernel2.size);
+	ut_asserteq(0, tag.rootfs2.size);
+	ut_asserteq_ptr(buf + 0x1000, tag.sensor);
+	ut_asserteq_ptr(buf + 0x6000, tag.ae_table);
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_basic, 0);
+
+/* Segments missing from the first half are taken from the second */
+static int zrt_tag_backup(struct unit_test_state *uts)
+{
+	void *buf = make_tag(SZ_64K);
+	struct zrt_tag tag;
+
+	ut_assertnonnull(buf);
+	memset(buf + 0x2000, 0xff, 0x2000);
+	put_segment(buf, 0x9000, ZRT_SEG_CMDLINE, "backup " CMDLINE);
+	put_segment(buf, 0xa000, ZRT_SEG_ENV, ENV);
+	put_unaligned_le32(0, buf);
+
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq(ZRT_BACKUP_HEAD | ZRT_BACKUP_CMDLINE | ZRT_BACKUP_ENV,
+		    tag.backup);
+	ut_asserteq_str("backup " CMDLINE, tag.cmdline);
+	ut_asserteq_str(ENV, tag.env);
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_backup, 0);
+
+/* Two- and three-sensor tags have a larger segment area */
+static int zrt_tag_area(struct unit_test_state *uts)
+{
+	static const u32 areas[] = { 0x14000, 0x18000 };
+	struct zrt_tag tag;
+	void *buf;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(areas); i++) {
+		buf = make_tag(areas[i]);
+		ut_assertnonnull(buf);
+		ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+		ut_asserteq(areas[i], tag.area);
+		free(buf);
+	}
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_area, 0);
+
+/* Both slots, and a second slot that is only half described */
+static int zrt_tag_slots(struct unit_test_state *uts)
+{
+	void *buf = make_tag(SZ_64K);
+	struct zrt_tag tag;
+
+	ut_assertnonnull(buf);
+	put_segment(buf, 0x4000, ZRT_SEG_BOOTINFO,
+		    BOOTINFO " kernel2=2656K@0x7D0000 rootfs2=4M@0xA68000");
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq(2656 * SZ_1K, tag.kernel2.size);
+	ut_asserteq(0x7d0000, tag.kernel2.offset);
+	ut_asserteq(4 * SZ_1M, tag.rootfs2.size);
+	ut_asserteq(0xa68000, tag.rootfs2.offset);
+
+	put_segment(buf, 0x4000, ZRT_SEG_BOOTINFO,
+		    BOOTINFO " kernel2=2656K@0x7D0000");
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq(0, tag.kernel2.size);
+	ut_asserteq(0, tag.rootfs2.size);
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_slots, 0);
+
+/* Strings that run into erased flash, and an env behind a checksum word */
+static int zrt_tag_strings(struct unit_test_state *uts)
+{
+	void *buf = make_tag(SZ_64K);
+	struct zrt_tag tag;
+
+	ut_assertnonnull(buf);
+	memcpy(buf + 0x2004, CMDLINE, strlen(CMDLINE));
+	memset(buf + 0x2004 + strlen(CMDLINE), 0xff, 16);
+	put_unaligned_le32(0x8e10fe2c, buf + 0x3004);
+	strcpy(buf + 0x3008, ENV);
+
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq_str(CMDLINE, tag.cmdline);
+	ut_asserteq_str(ENV, tag.env);
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_strings, 0);
+
+/* Tags the loader must refuse */
+static int zrt_tag_bad(struct unit_test_state *uts)
+{
+	struct zrt_tag tag;
+	void *buf;
+
+	buf = make_tag(SZ_64K);
+	ut_assertnonnull(buf);
+	ut_asserteq(-EINVAL, zrt_tag_parse(buf, SZ_32K, &tag));
+	put_unaligned_le32(0, buf + SZ_64K - 4);
+	ut_asserteq(-EINVAL, zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	free(buf);
+
+	buf = make_tag(SZ_64K);
+	ut_assertnonnull(buf);
+	memset(buf + 0x2000, 0xff, 4);
+	ut_asserteq(-ENOENT, zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	free(buf);
+
+	buf = make_tag(SZ_64K);
+	ut_assertnonnull(buf);
+	put_segment(buf, 0x4000, ZRT_SEG_BOOTINFO, "kernel=5M@0x98000");
+	ut_asserteq(-ENOENT, zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	put_segment(buf, 0x4000, ZRT_SEG_BOOTINFO, "kernel=5M rootfs=3M@0");
+	ut_asserteq(-EINVAL, zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_bad, 0);

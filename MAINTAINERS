@@ -1301,9 +1301,11 @@ F:	board/ingenic/
 F:	boot/zrt_tag.c
 F:	configs/isvp_*_defconfig
 F:	doc/board/ingenic/
+F:	doc/device-tree-bindings/adc/ingenic,t31-adc.yaml
 F:	doc/device-tree-bindings/memory-controllers/ingenic,*-ddr-*.yaml
 F:	doc/device-tree-bindings/pwm/ingenic,t31-pwm.yaml
 F:	doc/usage/cmd/zrt.rst
+F:	drivers/adc/ingenic-sadc.c
 F:	drivers/i2c/ingenic_i2c.c
 F:	drivers/pwm/pwm-jz4740.c
 F:	drivers/ram/ingenic/

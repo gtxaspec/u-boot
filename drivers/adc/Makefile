@@ -11,3 +11,4 @@ obj-$(CONFIG_SARADC_ROCKCHIP) += rockchip-saradc.o
 obj-$(CONFIG_SARADC_MESON) += meson-saradc.o
 obj-$(CONFIG_STM32_ADC) += stm32-adc.o stm32-adc-core.o
 obj-$(CONFIG_ADC_IMX93) += imx93-adc.o
+obj-$(CONFIG_$(PHASE_)ADC_INGENIC_SADC) += ingenic-sadc.o

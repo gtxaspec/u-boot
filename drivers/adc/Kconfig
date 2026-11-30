@@ -81,3 +81,21 @@ config ADC_IMX93
 	  It provides:
 	  - 4 analog input channels
 	  - 12-bit resolution
+
+config ADC_INGENIC_SADC
+	bool "Enable Ingenic T23/T31 SADC driver"
+	depends on ADC && ARCH_XBURST
+	help
+	  This enables the driver for the SAR A/D controller of the Ingenic
+	  T23 and T31 SoCs, which camera boards use to read a light sensor.
+	  It provides:
+	  - 1 (T23) or up to 3 (T31) auxiliary input channels
+	  - 10-bit resolution
+	  - single conversions
+
+config SPL_ADC_INGENIC_SADC
+	bool "Enable Ingenic T23/T31 SADC driver in SPL"
+	depends on SPL_ADC && ARCH_XBURST
+	help
+	  This enables the driver for the SAR A/D controller of the Ingenic
+	  T23 and T31 SoCs in SPL.

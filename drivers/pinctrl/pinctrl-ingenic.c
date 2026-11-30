@@ -133,6 +133,14 @@ static const int txx_mac_rmii[]	  = { 0x26, 0x27, 0x28, 0x29, 0x2a,
 static const int txx_uart0_data[] = { 0x33, 0x36 };
 /* UART1 console = PB23/PB24, function 0 (T10..T41; A1 puts it elsewhere). */
 static const int txx_uart1_data[] = { 0x37, 0x38 };
+/*
+ * T23/T31 PWM outputs of TCU channels 0..3 = PB17, PB18 (function 0) and
+ * PB27, PB28 (function 1), as the vendor kernels' pwm_pins tables have them.
+ */
+static const int t31_pwm0[]	  = { 0x31 };
+static const int t31_pwm1[]	  = { 0x32 };
+static const int t31_pwm2[]	  = { 0x3b };
+static const int t31_pwm3[]	  = { 0x3c };
 /* T32/T33 UART0 = PC8/PC9, function 0. */
 static const int t32_uart0_data[] = { 0x48, 0x49 };
 /* T40 UART0 = PC2/PC5, function 0 (again the 0x9 split mask, 0x9 << 2). */
@@ -157,7 +165,7 @@ static const int a1_mac0_data[]	  = {				/* PA0..PA14  */
 	0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
 };
 
-/* ---- classic XBurst1: T10/T20/T21/T23/T30/T31 ---------------------- */
+/* ---- classic XBurst1: T10/T20/T21/T30 ------------------------------ */
 static const struct ingenic_group txx_classic_groups[] = {
 	GRP("mmc0-1bit",  txx_mmc0_1bit,  0),
 	GRP("mmc0-4bit",  txx_mmc0_4bit,  0),
@@ -179,7 +187,7 @@ static const struct ingenic_function txx_classic_functions[] = {
 	FUNC("mac",   txx_g_mac),
 };
 
-/* ---- T23/T31: the classic set plus the I2C buses ------------------- */
+/* ---- T23/T31: the classic set plus the I2C buses and PWM outputs --- */
 static const int t31_i2c0_data[]  = { 0x0c, 0x0d };		/* PA12, PA13 */
 static const int t31_i2c1_data_a[] = { 0x10, 0x11 };		/* PA16, PA17 */
 
@@ -192,9 +200,18 @@ static const struct ingenic_group t31_groups[] = {
 	GRP("mac-rmii",	  txx_mac_rmii,	  0),
 	GRP("i2c0-data",  t31_i2c0_data,  1),
 	GRP("i2c1-data-a", t31_i2c1_data_a, 2),
+	GRP("pwm0",	  t31_pwm0,	  0),
+	GRP("pwm1",	  t31_pwm1,	  0),
+	GRP("pwm2",	  t31_pwm2,	  1),
+	GRP("pwm3",	  t31_pwm3,	  1),
 };
+
 static const char * const t31_g_i2c0[]  = { "i2c0-data" };
 static const char * const t31_g_i2c1[]  = { "i2c1-data-a" };
+static const char * const t31_g_pwm0[]  = { "pwm0" };
+static const char * const t31_g_pwm1[]  = { "pwm1" };
+static const char * const t31_g_pwm2[]  = { "pwm2" };
+static const char * const t31_g_pwm3[]  = { "pwm3" };
 static const struct ingenic_function t31_functions[] = {
 	FUNC("mmc0",  txx_g_mmc0),
 	FUNC("sfc",   txx_g_sfc),
@@ -203,6 +220,10 @@ static const struct ingenic_function t31_functions[] = {
 	FUNC("mac",   txx_g_mac),
 	FUNC("i2c0",  t31_g_i2c0),
 	FUNC("i2c1",  t31_g_i2c1),
+	FUNC("pwm0",  t31_g_pwm0),
+	FUNC("pwm1",  t31_g_pwm1),
+	FUNC("pwm2",  t31_g_pwm2),
+	FUNC("pwm3",  t31_g_pwm3),
 };
 
 /* ---- T32/T33: 6-wire SFC0 (func 0) plus the SFC1 park group --------- */

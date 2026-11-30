@@ -288,6 +288,13 @@ config XBURST_ZRT_TAG_OFFSET
 	depends on XBURST_ZRT
 	default 0x40000
 
+config XBURST_ZRT_TAG_ADDR
+	hex "Address the Zeratul tag is read to"
+	depends on XBURST_ZRT
+	default 0x83800000
+	help
+	  The vendor kernel's ISP driver reads the tag from this address.
+
 config CMD_ZRT
 	bool "zrt command"
 	depends on XBURST_ZRT

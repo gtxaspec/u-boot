@@ -11,6 +11,7 @@
 #ifndef __MACH_XBURST_ZRT_H
 #define __MACH_XBURST_ZRT_H
 
+#include <linux/errno.h>
 #include <linux/types.h>
 
 struct legacy_img_hdr;
@@ -57,6 +58,10 @@ struct zrt_image {
  * @kernel2: second slot; sizes are zero when the tag has none
  * @rootfs2: see @kernel2
  * @backup: ZRT_BACKUP_* bits
+ * @sensor: sensor init segment, NULL when missing
+ * @ae_table: start exposure table segment, NULL when missing
+ * @riscv_fw: 0 when the RISC-V firmware was started, else -1
+ * @sensor_setting_fw: 0 when the sensor settings were good, else -1
  */
 struct zrt_tag {
 	u32 area;
@@ -67,13 +72,17 @@ struct zrt_tag {
 	struct zrt_image kernel2;
 	struct zrt_image rootfs2;
 	u32 backup;
+	const void *sensor;
+	const void *ae_table;
+	int riscv_fw;
+	int sensor_setting_fw;
 };
 
 /**
  * zrt_tag_parse() - parse the segment area of a tag
  * @buf: tag, from its head; strings are terminated in place
  * @len: bytes available at @buf
- * @tag: result; its strings point into @buf
+ * @tag: result; its pointers point into @buf
  * Return: 0, -EINVAL on a bad tag, -ENOENT when a needed segment or key is
  *	missing from both copies
  */
@@ -82,11 +91,11 @@ int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag);
 /**
  * zrt_read_tag() - read the tag from the SPI NOR and parse it
  * @flashp: set to the flash device
- * @bufp: set to the tag buffer, which the caller frees
- * @tag: result; its strings point into the buffer
+ * @tag: result; its pointers point into the copy of the tag kept at
+ *	CONFIG_XBURST_ZRT_TAG_ADDR, where the kernel looks for it too
  * Return: 0 or a negative error
  */
-int zrt_read_tag(struct udevice **flashp, void **bufp, struct zrt_tag *tag);
+int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag);
 
 /**
  * zrt_load_rootfs() - read and unpack a root filesystem

@@ -21,10 +21,9 @@
 
 static const u8 lzop_magic[] = { 0x89, 'L', 'Z', 'O' };
 
-int zrt_read_tag(struct udevice **flashp, void **bufp,
-		 struct zrt_tag *tag)
+int zrt_read_tag(struct udevice **flashp, struct zrt_tag *tag)
 {
-	void *buf;
+	void *buf = map_sysmem(CONFIG_XBURST_ZRT_TAG_ADDR, ZRT_TAG_AREA_MAX);
 	int ret;
 
 	ret = uclass_first_device_err(UCLASS_SPI_FLASH, flashp);
@@ -33,22 +32,14 @@ int zrt_read_tag(struct udevice **flashp, void **bufp,
 		return ret;
 	}
 
-	buf = malloc(ZRT_TAG_AREA_MAX);
-	if (!buf)
-		return -ENOMEM;
-
 	ret = spi_flash_read_dm(*flashp, CONFIG_XBURST_ZRT_TAG_OFFSET,
 				ZRT_TAG_AREA_MAX, buf);
 	if (!ret)
 		ret = zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, tag);
-	if (ret) {
+	if (ret)
 		printf("zrt: tag error: %d\n", ret);
-		free(buf);
-		return ret;
-	}
-	*bufp = buf;
 
-	return 0;
+	return ret;
 }
 
 /*
@@ -162,16 +153,14 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 	if (!args)
 		return NULL;
 
-	/*
-	 * No RISC-V firmware or sensor settings are started here, which the
-	 * kernel's ISP driver must be told (riscv_fw, sensor_setting_fw).
-	 */
 	len = sprintf(args, "%s %s lzo_size=%u rd_start=0x%x rd_size=0x%x%s",
 		      tag->cmdline, tag->env, (uint)packed,
 		      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,
 		      slot ? " os2_flag=1" : "");
-	sprintf(args + len, " tagbk=%u riscv_fw=-1 sensor_setting_fw=-1",
-		tag->backup);
+	/* The kernel's ISP driver takes silence as "the fast start ran" */
+	if (tag->backup || tag->riscv_fw || tag->sensor_setting_fw)
+		sprintf(args + len, " tagbk=%u riscv_fw=%d sensor_setting_fw=%d",
+			tag->backup, tag->riscv_fw, tag->sensor_setting_fw);
 
 	return args;
 }

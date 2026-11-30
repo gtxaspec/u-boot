@@ -103,6 +103,18 @@ int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag)
 		tag->backup |= ZRT_BACKUP_ENV;
 	zrt_terminate((char *)tag->env);
 
+	tag->sensor = zrt_segment(buf, tag->area, ZRT_SEG_SENSOR, &backup);
+	if (tag->sensor) {
+		tag->sensor -= 4;
+		if (backup)
+			tag->backup |= ZRT_BACKUP_SENSOR;
+	}
+	tag->ae_table = zrt_segment(buf, tag->area, ZRT_SEG_AE_TABLE, &backup);
+	if (tag->ae_table)
+		tag->ae_table -= 4;
+	tag->riscv_fw = -1;
+	tag->sensor_setting_fw = -1;
+
 	info = zrt_segment(buf, tag->area, ZRT_SEG_BOOTINFO, &backup);
 	if (!info)
 		return -ENOENT;

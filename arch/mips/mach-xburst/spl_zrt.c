@@ -148,13 +148,12 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 {
 	struct udevice *flash;
 	struct zrt_tag tag;
-	void *buf;
 	int ret;
 
 	if (spl_start_uboot())
 		return -ECANCELED;
 
-	ret = zrt_read_tag(&flash, &buf, &tag);
+	ret = zrt_read_tag(&flash, &tag);
 	if (!ret) {
 		ret = zrt_boot_slot(spl_image, flash, &tag, 0);
 		if (ret)

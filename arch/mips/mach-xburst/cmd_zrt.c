@@ -88,9 +88,8 @@ static int do_zrt_info(struct cmd_tbl *cmdtp, int flag, int argc,
 {
 	struct udevice *flash;
 	struct zrt_tag tag;
-	void *buf;
 
-	if (zrt_read_tag(&flash, &buf, &tag))
+	if (zrt_read_tag(&flash, &tag))
 		return CMD_RET_FAILURE;
 
 	printf("area:    %u KiB, backup segments in use: %#x\n",
@@ -105,7 +104,6 @@ static int do_zrt_info(struct cmd_tbl *cmdtp, int flag, int argc,
 		printf("rootfs2: %#x @ %#x\n", tag.rootfs2.size,
 		       tag.rootfs2.offset);
 	}
-	free(buf);
 
 	return CMD_RET_SUCCESS;
 }
@@ -115,10 +113,9 @@ static int do_zrt_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 {
 	struct udevice *flash;
 	struct zrt_tag tag;
-	void *buf;
 	int slot;
 
-	if (zrt_read_tag(&flash, &buf, &tag))
+	if (zrt_read_tag(&flash, &tag))
 		return CMD_RET_FAILURE;
 
 	if (argc > 1) {
@@ -131,7 +128,6 @@ static int do_zrt_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 		for (slot = 0; slot < 2; slot++)
 			zrt_boot_slot(flash, &tag, slot);
 	}
-	free(buf);
 
 	return CMD_RET_FAILURE;
 }

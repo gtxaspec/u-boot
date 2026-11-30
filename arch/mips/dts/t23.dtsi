@@ -103,10 +103,28 @@
 		#size-cells = <1>;
 		ranges = <0x0 0x10002000 0x1000>;
 
+		clocks = <&cgu T23_CLK_RTCLK>,
+			 <&cgu T23_CLK_EXCLK>,
+			 <&cgu T23_CLK_PCLK>,
+			 <&cgu T23_CLK_TCU>;
+		clock-names = "rtc", "ext", "pclk", "tcu";
+
 		watchdog: watchdog@0 {
 			compatible = "ingenic,t23-watchdog",
 				     "ingenic,jz4780-watchdog";
 			reg = <0x0 0x10>;
+		};
+
+		/*
+		 * Four channels. The driver takes its clocks from the
+		 * TCU node: U-Boot has no TCU clock provider for the
+		 * per-channel "timerN" clocks of the Linux binding.
+		 */
+		pwm: pwm@40 {
+			compatible = "ingenic,t23-pwm", "ingenic,jz4740-pwm";
+			reg = <0x40 0x80>;
+			#pwm-cells = <3>;
+			status = "disabled";
 		};
 	};
 
@@ -273,6 +291,26 @@
 		pins_mac: mac {
 			function = "mac";
 			groups = "mac-rmii";
+		};
+
+		pins_pwm0: pwm0 {
+			function = "pwm0";
+			groups = "pwm0";
+		};
+
+		pins_pwm1: pwm1 {
+			function = "pwm1";
+			groups = "pwm1";
+		};
+
+		pins_pwm2: pwm2 {
+			function = "pwm2";
+			groups = "pwm2";
+		};
+
+		pins_pwm3: pwm3 {
+			function = "pwm3";
+			groups = "pwm3";
 		};
 	};
 

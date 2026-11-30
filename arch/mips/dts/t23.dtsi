@@ -231,6 +231,13 @@
 		reg = <0x132f0000 0x1000>, <0x13200000 0x100>;
 		reg-names = "lzma", "ivdc";
 		clocks = <&cgu T23_CLK_VPU>, <&cgu T23_CLK_IVDC>;
+		/*
+		 * The engine runs from the VPU clock, at the rate the vendor
+		 * loaders give it; it does not work at the divider's reset
+		 * value.
+		 */
+		assigned-clocks = <&cgu T23_CLK_VPU>;
+		assigned-clock-rates = <400000000>;
 	};
 
 	msc0: mmc@13450000 {

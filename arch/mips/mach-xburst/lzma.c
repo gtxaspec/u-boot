@@ -30,21 +30,27 @@
 /* On the T23 the engine lives inside the IVDC block, which must release it */
 #define IVDC_LZMA_EN		0x5c
 
-#define CPM_CLKGR1		((void __iomem *)0xb0000028)
-#define CLKGR1_VPU		BIT(0)
-#define CLKGR1_IVDC		BIT(3)
-
 #define LZMA_TIMEOUT_CYCLES	0x4fffffff
 #define LZMA_POLL_US		3000000
+#define LZMA_RESET_US		10000
+#define LZMA_ENABLE_TRIES	100
 
 struct xburst_lzma_priv {
 	void __iomem *base;
 };
 
-static void xburst_lzma_toggle(struct xburst_lzma_priv *priv, bool on)
+/* The enable bit flips on a write of 1, and not always at the first one */
+static int xburst_lzma_enable(struct xburst_lzma_priv *priv, bool on)
 {
-	if (!!(readl(priv->base + LZMA_CTRL) & LZMA_CTRL_ENABLE) != on)
+	int tries;
+
+	for (tries = 0; tries < LZMA_ENABLE_TRIES; tries++) {
+		if (!!(readl(priv->base + LZMA_CTRL) & LZMA_CTRL_ENABLE) == on)
+			return 0;
 		writel(LZMA_CTRL_ENABLE, priv->base + LZMA_CTRL);
+	}
+
+	return -ETIMEDOUT;
 }
 
 int xburst_lzma_decompress(const void *src, size_t len, void *dst,
@@ -63,8 +69,14 @@ int xburst_lzma_decompress(const void *src, size_t len, void *dst,
 
 	flush_dcache_range((ulong)src, ALIGN((ulong)src + len, ARCH_DMA_MINALIGN));
 
-	xburst_lzma_toggle(priv, true);
+	ret = xburst_lzma_enable(priv, true);
+	if (ret)
+		return ret;
 	writel(LZMA_CTRL_RESET, priv->base + LZMA_CTRL);
+	ret = readl_poll_timeout(priv->base + LZMA_CTRL, ctrl,
+				 !(ctrl & LZMA_CTRL_RESET), LZMA_RESET_US);
+	if (ret)
+		goto out;
 	writel(virt_to_phys((void *)src), priv->base + LZMA_SRC);
 	writel(len, priv->base + LZMA_SRC_LEN);
 	writel(virt_to_phys(dst), priv->base + LZMA_DST);
@@ -73,7 +85,8 @@ int xburst_lzma_decompress(const void *src, size_t len, void *dst,
 
 	ret = readl_poll_timeout(priv->base + LZMA_CTRL, ctrl,
 				 !(ctrl & LZMA_CTRL_START), LZMA_POLL_US);
-	if (!ret && (ctrl & LZMA_CTRL_DONE_MASK) != LZMA_CTRL_DONE)
+	if (!ret && (readl(priv->base + LZMA_CTRL) & LZMA_CTRL_DONE_MASK) !=
+	    LZMA_CTRL_DONE)
 		ret = -EIO;
 	if (!ret) {
 		*dst_len = readl(priv->base + LZMA_OUT_LEN);
@@ -81,7 +94,13 @@ int xburst_lzma_decompress(const void *src, size_t len, void *dst,
 					ALIGN((ulong)dst + *dst_len,
 					      ARCH_DMA_MINALIGN));
 	}
-	xburst_lzma_toggle(priv, false);
+out:
+	/*
+	 * SPL leaves the engine as it is, like the vendor's: the kernels it
+	 * starts check the status of the last unpacking.
+	 */
+	if (!IS_ENABLED(CONFIG_XPL_BUILD))
+		xburst_lzma_enable(priv, false);
 
 	return ret;
 }
@@ -98,17 +117,12 @@ static int xburst_lzma_probe(struct udevice *dev)
 	if (!priv->base || !ivdc)
 		return -EINVAL;
 
-	if (CONFIG_IS_ENABLED(CLK)) {
-		ret = clk_get_bulk(dev, &clks);
-		if (ret)
-			return ret;
-		ret = clk_enable_bulk(&clks);
-		if (ret)
-			return ret;
-	} else {
-		/* SPL runs without the clock driver: open both gates by hand */
-		clrbits_le32(CPM_CLKGR1, CLKGR1_VPU | CLKGR1_IVDC);
-	}
+	ret = clk_get_bulk(dev, &clks);
+	if (ret)
+		return ret;
+	ret = clk_enable_bulk(&clks);
+	if (ret)
+		return ret;
 
 	writel(1, ivdc + IVDC_LZMA_EN);
 

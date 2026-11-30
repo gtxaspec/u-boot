@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/ingenic,t23-lzma.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T23 hardware LZMA decompressor
+
+maintainers:
+  - gtxaspec <gtxent@gmail.com>
+
+description: |
+  An engine that unpacks Ingenic's JZLZMA containers from and to physical
+  memory. Vendor boot loaders unpack kernels and root filesystems with it.
+
+  On the T23 it sits inside the IVDC block, which has to hand it over through
+  one of its own registers and whose clock it needs besides the VPU's: hence
+  the second register range and the two clocks. The VPU clock has to be given
+  a rate (assigned-clock-rates): the engine does not run at the divider's
+  reset value.
+
+properties:
+  compatible:
+    const: ingenic,t23-lzma
+
+  reg:
+    items:
+      - description: the engine
+      - description: the IVDC registers, for its release bit
+
+  reg-names:
+    items:
+      - const: lzma
+      - const: ivdc
+
+  clocks:
+    items:
+      - description: VPU
+      - description: IVDC
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t23-cgu.h>
+
+    decompressor@132f0000 {
+        compatible = "ingenic,t23-lzma";
+        reg = <0x132f0000 0x1000>, <0x13200000 0x100>;
+        reg-names = "lzma", "ivdc";
+        clocks = <&cgu T23_CLK_VPU>, <&cgu T23_CLK_IVDC>;
+        assigned-clocks = <&cgu T23_CLK_VPU>;
+        assigned-clock-rates = <400000000>;
+    };

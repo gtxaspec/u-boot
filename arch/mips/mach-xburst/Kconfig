@@ -272,7 +272,7 @@ config SYS_NAND_U_BOOT_OFFS
 
 config XBURST_LZMA
 	bool "Ingenic hardware LZMA decompressor"
-	depends on SOC_T23
+	depends on SOC_T23 && CLK
 	select MISC
 	help
 	  Driver for the SoC's LZMA engine, which unpacks Ingenic's JZLZMA
@@ -281,7 +281,7 @@ config XBURST_LZMA
 
 config SPL_XBURST_LZMA
 	bool "Ingenic hardware LZMA decompressor in SPL"
-	depends on XBURST_LZMA && SPL_DM
+	depends on XBURST_LZMA && SPL_DM && SPL_CLK
 	select SPL_DRIVERS_MISC
 	select SPL_MISC
 	help

@@ -63,6 +63,27 @@ tag's firmware on the RISC-V core. A tag without firmware has the loader write
 the sensor's register list itself. The kernel command line tells the vendor
 ISP driver what was done.
 
+Device tree
+-----------
+
+The fast start is a device, ``ingenic,t31-zeratul`` or ``ingenic,t23-zeratul``
+(doc/device-tree-bindings/misc/ingenic,zeratul.yaml). Its node says what the
+board has around the sensor: the sensor clock and its pins, the ADC channel of
+the light sensor, the LED's PWM, and the sensor's power and reset GPIOs for
+tags that do not describe the power-up themselves. The tag names everything
+else by number: the sensor's I2C bus, found through the ``i2cN`` aliases, and
+the GPIOs of the LEDs and the IR-cut filter.
+
+The ISVP boards' side of it is in ``arch/mips/dts/t31-isvp-zrt.dtsi`` and
+``t23-isvp-zrt.dtsi``, which the Zeratul defconfigs append to the board's
+device tree with CONFIG_DEVICE_TREE_INCLUDES. A board that differs gets a
+file of its own.
+
+In SPL the fast start needs the clock, pin, GPIO and I2C drivers, and ADC and
+PWM where the board has a light sensor or a dimmed LED, so these builds have
+a larger SPL than the others: CONFIG_SPL_MAX_SIZE and the offset of U-Boot
+after it are raised to match.
+
 Building
 --------
 

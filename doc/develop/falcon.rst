@@ -97,6 +97,12 @@ Function that a board must implement
 void spl_board_prepare_for_linux(void)
     optional, called from SPL before starting the kernel
 
+void spl_mips_linux_legacy_args(int \*argc, char \*\*\*argv)
+    optional, MIPS only: supplies the arguments for a kernel that is started
+    without a device tree. Such a kernel takes argc and argv in a0 and a1. A
+    kernel that is given a device tree is started through the UHI boot protocol
+    instead.
+
 spl_start_uboot()
     required, returns "0" if SPL should start the kernel, "1" if U-Boot
     must be started.

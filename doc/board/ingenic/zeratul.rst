@@ -1,0 +1,82 @@
+.. SPDX-License-Identifier: GPL-2.0+
+
+Zeratul fast boot
+=================
+
+Zeratul is Ingenic's firmware layout for battery-powered cameras and
+doorbells built on the T23 and T31 SoCs. Such a device is powered off until a
+button or a motion sensor wakes it, so what counts is the time from power-on to
+the first correctly exposed picture. The layout serves that in two ways: the
+first-stage loader starts Linux itself, and a small RISC-V core in the SoC
+programs the image sensor and settles exposure and white balance while Linux
+is still booting.
+
+The tag partition
+-----------------
+
+Everything the loader needs is in a *tag* partition next to the bootloader. It
+starts with a segment area of 64 KiB (80 KiB with two sensors, 96 KiB with
+three), made of 4 KiB segments that each open with a four-character magic. The
+segments of the first half are repeated in the second half as backup copies,
+and the area ends with a marker word.
+
+======  ===================================================================
+Magic   Content
+======  ===================================================================
+SENS    sensor: master clock, pins, I2C address, register list
+CMDL    kernel command line
+ENVI    vendor environment string, appended to the command line
+BTIF    flash extents: ``kernel=SIZE@OFFSET rootfs=SIZE@OFFSET``, and
+        optionally ``kernel2=`` and ``rootfs2=`` for a second slot
+ATAB    light sensor threshold, IR-cut and LED pins, start exposure tables
+======  ===================================================================
+
+The firmware for the RISC-V core and the sensor's image-tuning data follow the
+segment area.
+
+The kernel is a legacy uImage. The root filesystem is a compressed cpio
+archive that the loader unpacks and passes to the kernel as ``rd_start`` and
+``rd_size``. T31 systems compress both with LZO. T23 systems use JZLZMA, a
+bit-packed LZMA variant that only the SoC's hardware decompressor reads; its
+kernels carry the uImage compression ID that otherwise means LZ4.
+
+The layout of the SENS and ATAB segments changed between releases of the T23
+vendor SDK. The formats of the 2024 and 2025 SDKs name themselves with a
+version string ("V1.0.0", "V4.0.0") in the head segment and are supported.
+Tags without a known version string are booted without the fast start.
+
+Booting
+-------
+
+``zrt boot`` (see :doc:`../../usage/cmd/zrt`) boots the tag's system from the
+U-Boot prompt.
+
+With CONFIG_SPL_XBURST_ZRT the SPL does the same and never starts U-Boot
+(:doc:`../../develop/falcon`). U-Boot is loaded as usual when the tag or the
+images it names are unusable, or when the running system asked for it by
+storing 0x1a1a in the CPM scratch register (CPSPR) before a reset.
+
+With CONFIG_XBURST_ZRT_FAST_START the loader first powers and clocks the
+sensor, reads the light sensor, selects day or night with a start exposure
+from the tag's tables, switches the IR-cut filter and LEDs, and starts the
+tag's firmware on the RISC-V core. A tag without firmware has the loader write
+the sensor's register list itself. The kernel command line tells the vendor
+ISP driver what was done.
+
+Building
+--------
+
+The ``isvp_t31l_zrt``, ``isvp_t31x_zrt`` and ``isvp_t23zn_zrt`` defconfigs
+build SPI NOR images for this flash layout:
+
+==========  ======  ====================================================
+Offset      Size    Content
+==========  ======  ====================================================
+0x000000    448 K   TPL, SPL and U-Boot (``u-boot-with-tpl-lzma.bin``)
+0x070000    64 K    U-Boot environment
+0x080000    352 K   tag (CONFIG_XBURST_ZRT_TAG_OFFSET)
+==========  ======  ====================================================
+
+The kernel and root filesystem go wherever the tag's BTIF segment says. The
+SPL of these builds is linked high in RAM (CONFIG_SPL_TEXT_BASE), clear of the
+kernel's load address and of the unpacked root filesystem.

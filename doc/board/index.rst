@@ -34,6 +34,7 @@ Board-specific doc
    highbank/index
    hisilicon/index
    htc/index
+   ingenic/index
    intel/index
    kontron/index
    lenovo/index

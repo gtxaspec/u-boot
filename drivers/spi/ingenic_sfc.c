@@ -48,11 +48,11 @@
 #define SFC_CLK_DIV		2
 
 /*
- * From this input clock rate on the vendor kernels sample half a cycle
- * later and add half a cycle of setup time. A T20 that misreads at 61 MHz
- * without it reads right with it.
+ * The vendor loaders of the first controller generation (T10 to T31) sample
+ * half a cycle late, at any speed; those of the later ones do not. A T20
+ * that misreads at 61 MHz without the delay reads right with it.
  */
-#define SFC_SAMPLE_DELAY_HZ	100000000
+#define SFC_SAMPLE_HALF_CYCLE	1
 
 static inline u32 sfc_readl(struct sfc_priv *sfc, unsigned int off)
 {
@@ -265,7 +265,7 @@ static int sfc_hw_init(struct sfc_priv *sfc)
 	reg.sfc_dev_conf.cmd_type = 0;
 	reg.sfc_dev_conf.cpol = 0;
 	reg.sfc_dev_conf.cpha = 0;
-	reg.sfc_dev_conf.smp_delay = 0;
+	reg.sfc_dev_conf.smp_delay = dev_get_driver_data(sfc->dev);
 	reg.sfc_dev_conf.thold = 0;
 	reg.sfc_dev_conf.tsetup = 0;
 	reg.sfc_dev_conf.tsh = 0;
@@ -327,7 +327,6 @@ static const struct spi_controller_mem_ops sfc_mem_ops = {
 static int sfc_set_speed(struct udevice *bus, uint speed)
 {
 	struct sfc_priv *sfc = dev_get_priv(bus);
-	sfc_reg_t reg;
 	ulong rate;
 
 	if (!clk_valid(&sfc->clk))
@@ -340,11 +339,6 @@ static int sfc_set_speed(struct udevice *bus, uint speed)
 	rate = clk_set_rate(&sfc->clk, (ulong)speed * SFC_CLK_DIV);
 	if (IS_ERR_VALUE(rate))
 		rate = clk_get_rate(&sfc->clk);
-
-	reg.b32 = sfc_readl(sfc, SFC_DEV_CONF);
-	reg.sfc_dev_conf.smp_delay = rate >= SFC_SAMPLE_DELAY_HZ;
-	reg.sfc_dev_conf.tsetup = rate >= SFC_SAMPLE_DELAY_HZ;
-	sfc_writel(sfc, SFC_DEV_CONF, reg.b32);
 
 	sfc_debug("SFC: %u Hz asked, input clock %lu Hz\n", speed, rate);
 
@@ -446,7 +440,7 @@ static int sfc_probe(struct udevice *bus)
 
 static const struct udevice_id sfc_ids[] = {
 	{ .compatible = "ingenic,a1-sfc" },
-	{ .compatible = "ingenic,t31-sfc" },
+	{ .compatible = "ingenic,t31-sfc", .data = SFC_SAMPLE_HALF_CYCLE },
 	{ .compatible = "ingenic,t32-sfc" },
 	{ .compatible = "ingenic,t33-sfc" },
 	{ .compatible = "ingenic,t40-sfc" },

@@ -143,6 +143,9 @@
 
 #define ZRT_NIGHT_WHITE_LIGHT	2
 
+/* T23: the tag format's version string, in the head segment */
+#define ZRT_TAG_VERSION		0x800
+
 /* Sensor segment; the T23 adds the bus number and a power-up sequence */
 struct zrt_sensor {
 	u32 head;
@@ -672,6 +675,15 @@ int zrt_fast_start(struct udevice *flash, struct zrt_tag *tag)
 
 	if (!sensor || !tag->ae_table)
 		return -ENOENT;
+
+	/*
+	 * T23 tags changed layout with every loader generation, and reading
+	 * one wrongly means driving arbitrary pins. Only the SDK's current
+	 * format, which names itself, is taken.
+	 */
+	if (IS_ENABLED(CONFIG_SOC_T23) &&
+	    strncmp(buf + ZRT_TAG_VERSION, "V4.", 3))
+		return -EPROTONOSUPPORT;
 
 	ret = spi_flash_read_dm(flash, CONFIG_XBURST_ZRT_TAG_OFFSET + tag->area,
 				ZRT_FW_MAX + ZRT_SETTING_MAX, buf + tag->area);

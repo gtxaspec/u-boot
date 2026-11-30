@@ -264,11 +264,15 @@ config XBURST_LZMA
 config XBURST_ZRT
 	bool "Ingenic Zeratul fast-boot tag"
 	depends on SOC_T31 || SOC_T23
+	depends on DM_SPI_FLASH && LEGACY_IMAGE_FORMAT
+	select LZO
 	help
 	  Zeratul firmware keeps a "tag" partition after the bootloader that
 	  names the kernel and root filesystem to boot, carries the kernel
 	  command line, and holds the sensor and image-tuning data of the
-	  vendor's fast-boot scheme. Enable this to parse it.
+	  vendor's fast-boot scheme. Enable this to read it and load what it
+	  names: a legacy uImage kernel and a compressed initramfs that is
+	  unpacked by the loader and handed over as rd_start/rd_size.
 
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"
@@ -277,23 +281,21 @@ config XBURST_ZRT_TAG_OFFSET
 
 config CMD_ZRT
 	bool "zrt command"
-	depends on XBURST_ZRT && DM_SPI_FLASH && LEGACY_IMAGE_FORMAT
-	select LZO
+	depends on XBURST_ZRT
 	help
 	  Adds the zrt command, which shows the tag and boots the system it
-	  describes: a legacy uImage kernel and an lzop-compressed initramfs
-	  that is unpacked here and handed over as rd_start/rd_size.
+	  describes.
 
 config XBURST_ZRT_RAMDISK_ADDR
 	hex "Address the Zeratul root filesystem is unpacked to"
-	depends on CMD_ZRT
+	depends on XBURST_ZRT
 	default 0x80600000
 	help
 	  The unpacked archive may grow up to XBURST_ZRT_ROOTFS_STAGE_ADDR.
 
 config XBURST_ZRT_KERNEL_STAGE_ADDR
 	hex "Address the Zeratul kernel uImage is read to"
-	depends on CMD_ZRT
+	depends on XBURST_ZRT
 	default 0x81800000
 	help
 	  Must be clear of the kernel's own load address range and of the
@@ -301,7 +303,7 @@ config XBURST_ZRT_KERNEL_STAGE_ADDR
 
 config XBURST_ZRT_ROOTFS_STAGE_ADDR
 	hex "Address the packed Zeratul root filesystem is read to"
-	depends on CMD_ZRT
+	depends on XBURST_ZRT
 	default 0x82800000
 
 config XBURST2_L2_128K

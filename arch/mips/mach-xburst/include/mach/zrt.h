@@ -13,6 +13,9 @@
 
 #include <linux/types.h>
 
+struct legacy_img_hdr;
+struct udevice;
+
 #define ZRT_TAG_HEAD		0xa108c309
 #define ZRT_TAG_END		0x55aacc33
 #define ZRT_TAG_SEGMENT		0x1000
@@ -75,5 +78,57 @@ struct zrt_tag {
  *	missing from both copies
  */
 int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag);
+
+/**
+ * zrt_read_tag() - read the tag from the SPI NOR and parse it
+ * @flashp: set to the flash device
+ * @bufp: set to the tag buffer, which the caller frees
+ * @tag: result; its strings point into the buffer
+ * Return: 0 or a negative error
+ */
+int zrt_read_tag(struct udevice **flashp, void **bufp, struct zrt_tag *tag);
+
+/**
+ * zrt_load_rootfs() - read and unpack a root filesystem
+ * @flash: flash device
+ * @img: its extent
+ * @packed: set to the archive's size in flash
+ * @unpacked: set to its size at CONFIG_XBURST_ZRT_RAMDISK_ADDR
+ * Return: 0 or a negative error
+ */
+int zrt_load_rootfs(struct udevice *flash, const struct zrt_image *img,
+		    size_t *packed, size_t *unpacked);
+
+/**
+ * zrt_load_kernel() - read a kernel uImage, as it is in flash
+ * @flash: flash device
+ * @img: its extent
+ * @hdrp: set to the image, at CONFIG_XBURST_ZRT_KERNEL_STAGE_ADDR
+ * Return: 0 or a negative error
+ */
+int zrt_load_kernel(struct udevice *flash, const struct zrt_image *img,
+		    struct legacy_img_hdr **hdrp);
+
+/**
+ * zrt_kernel_is_jzlzma() - tell a JZLZMA kernel from a real LZ4 one
+ * @hdr: staged kernel
+ *
+ * Vendor uImages mark a JZLZMA kernel with the compression ID that mainline
+ * gives to LZ4.
+ *
+ * Return: true when the hardware engine has to unpack it
+ */
+bool zrt_kernel_is_jzlzma(const struct legacy_img_hdr *hdr);
+
+/**
+ * zrt_bootargs() - build the kernel command line for a loaded slot
+ * @tag: parsed tag
+ * @slot: 0 or 1
+ * @packed: from zrt_load_rootfs()
+ * @unpacked: from zrt_load_rootfs()
+ * Return: allocated string, NULL when out of memory
+ */
+char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
+		   size_t unpacked);
 
 #endif

@@ -9,6 +9,7 @@
 #ifndef __MACH_XBURST_LZMA_H
 #define __MACH_XBURST_LZMA_H
 
+#include <linux/errno.h>
 #include <linux/types.h>
 
 /**
@@ -19,7 +20,15 @@
  * @dst_len: set to the unpacked size
  * Return: 0, -ENODEV without an engine, -ETIMEDOUT, or -EIO on a bad stream
  */
+#if CONFIG_IS_ENABLED(XBURST_LZMA)
 int xburst_lzma_decompress(const void *src, size_t len, void *dst,
 			   size_t *dst_len);
+#else
+static inline int xburst_lzma_decompress(const void *src, size_t len,
+					 void *dst, size_t *dst_len)
+{
+	return -ENODEV;
+}
+#endif
 
 #endif

@@ -37,6 +37,7 @@ dtb-$(CONFIG_TARGET_ISVP_T20) += t20n-isvp.dtb t20x-isvp.dtb t20l-isvp.dtb \
 dtb-$(CONFIG_TARGET_ISVP_T21) += t21n-isvp.dtb t21hp-isvp.dtb \
 	t21n-isvp-dfu.dtb t21hp-isvp-dfu.dtb
 dtb-$(CONFIG_TARGET_ISVP_T23) += t23n-isvp.dtb t23zn-isvp.dtb \
+	t23zn-isvp-nand.dtb \
 	t23dl-isvp.dtb t23nhp-isvp.dtb t23nlp-isvp.dtb t23x-isvp.dtb \
 	t23dn-isvp.dtb t23n-isvp-mmc1bit.dtb t23n-isvp-dfu.dtb \
 	t23dl-isvp-dfu.dtb t23dn-isvp-dfu.dtb t23nhp-isvp-dfu.dtb \
@@ -46,6 +47,7 @@ dtb-$(CONFIG_TARGET_ISVP_T30) += t30n-isvp.dtb t30l-isvp.dtb \
 	t30l-isvp-dfu.dtb t30n-isvp-dfu.dtb t30x-isvp-dfu.dtb \
 	t30a-isvp-dfu.dtb
 dtb-$(CONFIG_TARGET_ISVP_T31) += t31x-isvp.dtb t31n-isvp.dtb t31l-isvp.dtb \
+	t31x-isvp-nand.dtb \
 	t31a-isvp.dtb t31lc-isvp.dtb t31l-isvp-dfu.dtb t31a-isvp-dfu.dtb \
 	t31n-isvp-dfu.dtb t31x-isvp-dfu.dtb t31lc-isvp-dfu.dtb
 dtb-$(CONFIG_TARGET_ISVP_T32) += t32lq-isvp.dtb t32nq-isvp.dtb \

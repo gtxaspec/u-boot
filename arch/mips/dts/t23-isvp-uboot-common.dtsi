@@ -22,13 +22,15 @@
  */
 
 /*
- * Where U-Boot proper sits in the NOR image. This file is also compiled for
- * builds that have no such image and do not set the option.
+ * Where U-Boot proper sits in the flash image. This file is also compiled for
+ * builds that have no such image and set neither option.
  */
-#ifdef CONFIG_SYS_SPI_U_BOOT_OFFS
-#define ISVP_NOR_U_BOOT_OFFS	CONFIG_SYS_SPI_U_BOOT_OFFS
+#if defined(CONFIG_SYS_SPI_U_BOOT_OFFS)
+#define ISVP_FLASH_U_BOOT_OFFS	CONFIG_SYS_SPI_U_BOOT_OFFS
+#elif defined(CONFIG_SYS_NAND_U_BOOT_OFFS)
+#define ISVP_FLASH_U_BOOT_OFFS	CONFIG_SYS_NAND_U_BOOT_OFFS
 #else
-#define ISVP_NOR_U_BOOT_OFFS	0x18000
+#define ISVP_FLASH_U_BOOT_OFFS	0x18000
 #endif
 
 / {
@@ -108,7 +110,7 @@
 
 		u-boot {
 			type = "blob";
-			offset = <ISVP_NOR_U_BOOT_OFFS>;
+			offset = <ISVP_FLASH_U_BOOT_OFFS>;
 			filename = "u-boot-lzma.img";
 		};
 	};

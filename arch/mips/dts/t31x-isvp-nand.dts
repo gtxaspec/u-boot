@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Ingenic ISVP-T31X booting from SPI NAND.
+ */
+
+#include "t31x-isvp.dts"
+#include "t31-isvp-nand.dtsi"
+
+/ {
+	model = "Ingenic ISVP-T31X (SFC NAND)";
+};

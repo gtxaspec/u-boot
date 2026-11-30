@@ -15,7 +15,9 @@ const struct xburst_tpl_soc xburst_tpl_soc = {
 	.serial_init	= t31_spl_serial_init,
 	.puts		= t31_spl_puts,
 	.sfc_clk_init	= t31_spl_sfc_clk_init,
-	.nor_read	= t31_spl_nor_read,
+	/* A NAND build has no room for the NOR reader next to the NAND one */
+	.nor_read	= IS_ENABLED(CONFIG_SPL_XBURST1_SFC_NAND_BOOT) ?
+			  NULL : t31_spl_nor_read,
 	.console_uart	= T31_CONSOLE_UART,
 	.spl_nor_offs	= 0x8000,
 	.banner		= "\nT31 TPL\n",

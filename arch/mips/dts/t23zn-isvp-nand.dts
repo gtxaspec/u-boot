@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Ingenic ISVP-T23ZN booting from SPI NAND.
+ */
+
+#include "t23zn-isvp.dts"
+#include "t23-isvp-nand.dtsi"
+
+/ {
+	model = "Ingenic ISVP-T23ZN (SFC NAND)";
+};

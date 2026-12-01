@@ -570,6 +570,7 @@ static bool zrt_fw_present(struct zrt_priv *zrt, const struct zrt_blob *fw)
 /* T23: the firmware is one image that runs from a fixed address in DDR */
 static void zrt_start_core_t23(struct zrt_priv *zrt, const struct zrt_blob *fw)
 {
+	clk_enable(&zrt->core_clk);
 	setbits_le32(zrt->core + RISCV_T23_HOLD, BIT(31));
 	writel(RISCV_T23_LOAD, zrt->core + RISCV_T23_BOOT_ADDR);
 	memcpy((void *)CKSEG1ADDR(RISCV_T23_LOAD), fw->data, fw->len);

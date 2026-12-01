@@ -146,8 +146,8 @@
 	zeratul: fast-start@12220000 {
 		compatible = "ingenic,t23-zeratul";
 		reg = <0x12220000 0x100>;
-		clocks = <&cgu T23_CLK_CIM>;
-		clock-names = "mclk";
+		clocks = <&cgu T23_CLK_CIM>, <&cgu T23_CLK_RISCV>;
+		clock-names = "mclk", "core";
 		assigned-clocks = <&cgu T23_CLK_CIM>;
 		assigned-clock-parents = <&cgu T23_CLK_MPLL>;
 		ingenic,cpm = <&cgu>;

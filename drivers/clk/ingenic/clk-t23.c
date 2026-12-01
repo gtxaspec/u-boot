@@ -108,6 +108,7 @@ static const struct t23_clk_desc t23_clks[T23_CLK_COUNT] = {
 	[T23_CLK_TCU]  = { 0, 0, 0, 0, CPM_CLKGR0, 30 },
 	[T23_CLK_OST]  = { 0, 0, 0, 0, CPM_CLKGR1, 11 },
 	[T23_CLK_IVDC] = { 0, 0, 0, 0, CPM_CLKGR1, 3 },
+	[T23_CLK_RISCV] = { 0, 0, 0, 0, CPM_CLKGR0, 28 },
 };
 
 struct t23_cgu_priv {

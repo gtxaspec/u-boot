@@ -24,6 +24,17 @@
 	bootph-pre-ram;
 };
 
+/* The board has all four of the flash's data lines, as the vendor loader uses */
+&sfc {
+	pinctrl-0 = <&pins_sfc &pins_sfc_quad>;
+
+	flash@0 {
+		spi-rx-bus-width = <4>;
+	};
+};
+
+&pins_sfc_quad { bootph-pre-ram; };
+
 &i2c0 {
 	status = "okay";
 	bootph-pre-ram;

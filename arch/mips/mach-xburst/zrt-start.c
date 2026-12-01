@@ -570,6 +570,15 @@ static bool zrt_fw_present(struct zrt_priv *zrt, const struct zrt_blob *fw)
 /* T23: the firmware is one image that runs from a fixed address in DDR */
 static void zrt_start_core_t23(struct zrt_priv *zrt, const struct zrt_blob *fw)
 {
+	/*
+	 * The firmware starts the ISP, which stalls the whole SoC unless the
+	 * VPU and IVDC clocks are open and the VPU clock has its rate: what
+	 * the decompressor sets up for itself.
+	 */
+	if (xburst_lzma_setup()) {
+		dev_err(zrt->dev, "no VPU clock setup, core not started\n");
+		return;
+	}
 	clk_enable(&zrt->core_clk);
 	setbits_le32(zrt->core + RISCV_T23_HOLD, BIT(31));
 	writel(RISCV_T23_LOAD, zrt->core + RISCV_T23_BOOT_ADDR);

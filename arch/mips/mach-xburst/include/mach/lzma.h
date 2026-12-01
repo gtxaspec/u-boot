@@ -23,7 +23,22 @@
 #if CONFIG_IS_ENABLED(XBURST_LZMA)
 int xburst_lzma_decompress(const void *src, size_t len, void *dst,
 			   size_t *dst_len);
+
+/**
+ * xburst_lzma_setup() - set the engine's clocks up without using it
+ *
+ * The ISP needs the same VPU and IVDC clocks, at the same rate, and cannot
+ * be started before this either.
+ *
+ * Return: 0, or -ENODEV without an engine
+ */
+int xburst_lzma_setup(void);
 #else
+static inline int xburst_lzma_setup(void)
+{
+	return -ENODEV;
+}
+
 static inline int xburst_lzma_decompress(const void *src, size_t len,
 					 void *dst, size_t *dst_len)
 {

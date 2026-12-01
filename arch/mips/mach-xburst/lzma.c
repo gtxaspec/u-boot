@@ -53,6 +53,17 @@ static int xburst_lzma_enable(struct xburst_lzma_priv *priv, bool on)
 	return -ETIMEDOUT;
 }
 
+int xburst_lzma_setup(void)
+{
+	struct udevice *dev;
+
+	if (uclass_get_device_by_driver(UCLASS_MISC,
+					DM_DRIVER_GET(xburst_lzma), &dev))
+		return -ENODEV;
+
+	return 0;
+}
+
 int xburst_lzma_decompress(const void *src, size_t len, void *dst,
 			   size_t *dst_len)
 {

@@ -191,6 +191,10 @@ static const struct ingenic_function txx_classic_functions[] = {
 static const int t31_i2c0_data[]  = { 0x0c, 0x0d };		/* PA12, PA13 */
 static const int t31_i2c1_data_a[] = { 0x10, 0x11 };		/* PA16, PA17 */
 
+/* The flash's third and fourth data lines */
+static const int t31_sfc_quad[]	  = { 0x19, 0x1a };		/* PA25, PA26 */
+static const int t23_sfc_quad[]	  = { 0x2f, 0x30 };		/* PB15, PB16 */
+
 /* Sensor clock, and the parallel sensor port: D0..D9, PCLK, HSYNC, VSYNC */
 static const int t31_cim_mclk[]	  = { 0x0f };			/* PA15 */
 static const int t31_cim_dvp[]	  = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
@@ -204,6 +208,8 @@ static const struct ingenic_group t31_groups[] = {
 	GRP("uart0-data", txx_uart0_data, 0),
 	GRP("uart1-data", txx_uart1_data, 0),
 	GRP("mac-rmii",	  txx_mac_rmii,	  0),
+	GRP("sfc-quad",	  t31_sfc_quad,	  1),
+	GRP("sfc-quad-b", t23_sfc_quad,	  2),
 	GRP("i2c0-data",  t31_i2c0_data,  1),
 	GRP("i2c1-data-a", t31_i2c1_data_a, 2),
 	GRP("cim-mclk",  t31_cim_mclk,   1),
@@ -214,6 +220,8 @@ static const struct ingenic_group t31_groups[] = {
 	GRP("pwm3",	  t31_pwm3,	  1),
 };
 
+static const char * const t31_g_sfc[]   = { "sfc-data", "sfc-quad",
+					    "sfc-quad-b" };
 static const char * const t31_g_i2c0[]  = { "i2c0-data" };
 static const char * const t31_g_i2c1[]  = { "i2c1-data-a" };
 static const char * const t31_g_cim[]   = { "cim-mclk", "cim-dvp" };
@@ -223,7 +231,7 @@ static const char * const t31_g_pwm2[]  = { "pwm2" };
 static const char * const t31_g_pwm3[]  = { "pwm3" };
 static const struct ingenic_function t31_functions[] = {
 	FUNC("mmc0",  txx_g_mmc0),
-	FUNC("sfc",   txx_g_sfc),
+	FUNC("sfc",   t31_g_sfc),
 	FUNC("uart0", txx_g_uart0),
 	FUNC("uart1", txx_g_uart1),
 	FUNC("mac",   txx_g_mac),

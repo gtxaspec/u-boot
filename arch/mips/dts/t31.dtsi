@@ -307,6 +307,11 @@
 			groups = "sfc-data";
 		};
 
+		pins_sfc_quad: sfc-quad {
+			function = "sfc";
+			groups = "sfc-quad";
+		};
+
 		pins_mmc0: mmc0 {
 			function = "mmc0";
 			groups = "mmc0-1bit", "mmc0-4bit";

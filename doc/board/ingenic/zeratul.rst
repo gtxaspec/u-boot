@@ -106,7 +106,34 @@ file of its own.
 In SPL the fast start needs the clock, pin, GPIO and I2C drivers, and ADC and
 PWM where the board has a light sensor or a dimmed LED, so these builds have
 a larger SPL than the others: CONFIG_SPL_MAX_SIZE and the offset of U-Boot
-after it are raised to match.
+after it are raised to match. The build fails when the SPL outgrows that
+(CONFIG_SPL_SIZE_LIMIT, which follows CONFIG_SPL_MAX_SIZE); a build that
+changes one in a configuration fragment has to set the other too.
+
+On a T23 the firmware starts the ISP, and the ISP stalls the whole SoC unless
+the VPU and IVDC clocks are open and the VPU clock has its rate. The
+decompressor's node (``ingenic,t23-lzma``) carries that setup, so the fast
+start brings the decompressor up before it releases the core, and a T23
+fast-start build needs CONFIG_SPL_XBURST_LZMA whatever the root filesystem's
+packing.
+
+Flash speed
+-----------
+
+Most of the time before the kernel starts goes into reading the kernel and
+the root filesystem, so the flash node is where a board's boot time is
+decided:
+
+* ``spi-max-frequency`` is the frequency of the flash's clock line. The SoC
+  device trees ask for what the vendor's loaders run; a board whose flash and
+  wiring allow more can raise it in its own file, on the controller and on
+  the flash node.
+* ``spi-rx-bus-width = <4>`` with the ``pins_sfc_quad`` pins reads on four
+  data lines, as the vendor's Zeratul loaders do. The ISVP files set it.
+  Many cameras leave the flash's third and fourth lines unconnected or use
+  the pins for something else (PA25/PA26 on a T31, PB15/PB16 on a T23), and
+  such a board must not copy it: every read then returns garbage, and the
+  SPL finds no tag or loads a corrupt image.
 
 Building
 --------

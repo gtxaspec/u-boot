@@ -40,6 +40,7 @@
 #include <init.h>
 #include <ram.h>
 #include <spl.h>
+#include <asm/cache.h>
 #include <asm/global_data.h>
 #include <asm/io.h>
 #include <asm/sections.h>
@@ -209,6 +210,8 @@ void board_init_f(ulong dummy)
 
 	memset(__bss_start, 0, (size_t)__bss_end - (size_t)__bss_start);
 	gd = &gdata;
+	/* Without the cache geometry the cache flushes of this stage do nothing */
+	mips_cache_probe();
 
 	/*
 	 * Wash the stale L2 now, before fdtdec/the DM scan/board_init_r read

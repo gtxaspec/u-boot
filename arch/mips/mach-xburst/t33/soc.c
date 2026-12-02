@@ -13,6 +13,7 @@
  */
 
 #include <config.h>
+#include <asm/cache.h>
 #include <asm/global_data.h>
 #include <asm/io.h>
 #include <asm/sections.h>
@@ -90,6 +91,8 @@ void board_init_f(ulong dummy)
 	u32 socid;
 
 	gd = &gdata;
+	/* Without the cache geometry the cache flushes of this stage do nothing */
+	mips_cache_probe();
 	memset(__bss_start, 0, (size_t)__bss_end - (size_t)__bss_start);
 
 	/*

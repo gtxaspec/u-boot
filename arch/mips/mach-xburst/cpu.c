@@ -55,8 +55,7 @@ int print_cpuinfo(void)
 	return 0;
 }
 
-#if !defined(CONFIG_XPL_BUILD) && \
-    (defined(CONFIG_SOC_A1) || defined(CONFIG_SOC_T40) || defined(CONFIG_SOC_T41))
+#if defined(CONFIG_SOC_A1) || defined(CONFIG_SOC_T40) || defined(CONFIG_SOC_T41)
 /*
  * XBurst2 cache flush. The generic MIPS flush_cache() is a no-op on
  * XBurst2: mips_cache_probe() reads CP0 Config1 and its IL/DL fields

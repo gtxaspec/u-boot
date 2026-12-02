@@ -129,11 +129,23 @@ decided:
   wiring allow more can raise it in its own file, on the controller and on
   the flash node.
 * ``spi-rx-bus-width = <4>`` with the ``pins_sfc_quad`` pins reads on four
-  data lines, as the vendor's Zeratul loaders do. The ISVP files set it.
-  Many cameras leave the flash's third and fourth lines unconnected or use
-  the pins for something else (PA25/PA26 on a T31, PB15/PB16 on a T23), and
-  such a board must not copy it: every read then returns garbage, and the
-  SPL finds no tag or loads a corrupt image.
+  data lines, as the vendor's Zeratul loaders do. It is not set anywhere yet:
+  it has only been tested under emulation, and on the one camera it was
+  tried on (a T23ZN) the SPL read garbage with it. On a board whose flash
+  lines are wired (PA25/PA26 on a T31, PB15/PB16 on a T23) it is for the
+  board's own file to add, once it has been seen to work there:
+
+  .. code-block:: none
+
+     &sfc {
+             pinctrl-0 = <&pins_sfc &pins_sfc_quad>;
+
+             flash@0 {
+                     spi-rx-bus-width = <4>;
+             };
+     };
+
+     &pins_sfc_quad { bootph-pre-ram; };
 
 Building
 --------

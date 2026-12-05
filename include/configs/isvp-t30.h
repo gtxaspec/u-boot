@@ -33,7 +33,12 @@
  * heap into (phantom) pre-DDR DRAM.
  */
 #ifndef CONFIG_TPL_BUILD
+#ifdef CONFIG_SPL_XBURST_ZRT
+/* Falcon mode loads the kernel over the usual place: keep it next to SPL */
+#define CFG_MALLOC_F_ADDR	(CONFIG_SPL_TEXT_BASE + 0x20000)
+#else
 #define CFG_MALLOC_F_ADDR	0x80014000
+#endif
 #endif
 
 #endif /* __CONFIG_ISVP_T30_H__ */

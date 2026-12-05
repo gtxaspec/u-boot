@@ -206,6 +206,12 @@ void board_init_f(ulong dummy)
 	 * produces output.
 	 */
 	clk_ungate_uart(T30_CONSOLE_UART);
+	/*
+	 * UART0 debug console: the DM console stays on UART1, which needs
+	 * its clock too or its first putc waits forever.
+	 */
+	if (T30_CONSOLE_UART != 1)
+		clk_ungate_uart(1);
 	t30_spl_serial_init();
 
 	memset(__bss_start, 0, (size_t)__bss_end - (size_t)__bss_start);

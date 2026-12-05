@@ -319,6 +319,15 @@ config XBURST_T30_SSI_RATE
 	  sets that delay for "ingenic,t30-sfc". The TPL and the polled
 	  loader read with plain READ (03h) and stay at the vendor rate.
 
+config XBURST_T30_CONSOLE_UART0
+	bool "T30: TPL and early SPL output on UART0 (PB19/PB22)"
+	depends on SOC_T30
+	help
+	  Debug aid for boards whose UART1 console is not reachable: the TPL
+	  and the early SPL output go to UART0 (the DM console of the SPL
+	  and U-Boot stays on UART1). On cameras where UART0 is the link to
+	  a companion MCU, that MCU can log what it receives.
+
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"
 	depends on XBURST_ZRT

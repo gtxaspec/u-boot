@@ -175,13 +175,17 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	 * needs its own ramdisk.
 	 */
 	if (rootfs->size) {
+		zrt_writeback_begin();
 		ret = zrt_load_rootfs(rootfs, &packed, &unpacked);
+		zrt_writeback_end();
 		if (ret)
 			return ret;
 	} else if (slot) {
 		return -ENOENT;
 	}
+	zrt_writeback_begin();
 	ret = zrt_load_kernel_checked(kernel, spl_image);
+	zrt_writeback_end();
 	if (ret)
 		return ret;
 

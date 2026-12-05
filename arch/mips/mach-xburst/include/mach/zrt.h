@@ -100,4 +100,20 @@ bool zrt_kernel_is_jzlzma(const struct legacy_img_hdr *hdr);
 char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 		   size_t unpacked);
 
+/**
+ * zrt_writeback_begin() - run the cache write-back while the system loads
+ *
+ * The T30 SPL runs with a write-through cache, which makes reading, checking
+ * and unpacking the kernel and the root filesystem CPU bound.
+ * zrt_writeback_end() writes the caches back and returns to write-through.
+ * Both do nothing without CONFIG_XBURST_ZRT_UNPACK_WRITEBACK.
+ */
+#if IS_ENABLED(CONFIG_XBURST_ZRT_UNPACK_WRITEBACK)
+void zrt_writeback_begin(void);
+void zrt_writeback_end(void);
+#else
+static inline void zrt_writeback_begin(void) {}
+static inline void zrt_writeback_end(void) {}
+#endif
+
 #endif

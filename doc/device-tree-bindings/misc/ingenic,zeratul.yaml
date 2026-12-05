@@ -14,7 +14,8 @@ description: |
   is loaded: the image sensors' clock, power and reset, the light sensor, the
   infrared LED, and the SoC's RISC-V core, which runs the sensor firmware
   while Linux boots. The node is the core's control registers; the rest of
-  it says what the board has around the sensor.
+  it says what the board has around the sensor. The T30 has no core, and its
+  node no registers.
 
   The Zeratul tag in flash names other GPIOs (LEDs, IR-cut filter, the power-up
   sequence of newer tags), the I2C bus of each sensor and PWM channels by
@@ -27,6 +28,7 @@ properties:
   compatible:
     enum:
       - ingenic,t23-zeratul
+      - ingenic,t30-zeratul
       - ingenic,t31-zeratul
 
   reg:
@@ -76,10 +78,24 @@ properties:
 
 required:
   - compatible
-  - reg
   - clocks
   - clock-names
   - ingenic,cpm
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - ingenic,t23-zeratul
+              - ingenic,t31-zeratul
+    then:
+      required:
+        - reg
+    else:
+      properties:
+        reg: false
 
 additionalProperties: false
 

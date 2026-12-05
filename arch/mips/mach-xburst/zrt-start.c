@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * Ingenic Zeratul fast start (T31, T23): get the image sensor and the SoC's
- * RISC-V core going before the kernel is loaded.
+ * Ingenic Zeratul fast start (T31, T23, T30): get the image sensor and the
+ * SoC's RISC-V core going before the kernel is loaded.
  *
  * The core runs a firmware from the tag that programs the sensor and lets
  * exposure and white balance settle while Linux boots. The loader powers the
@@ -13,6 +13,10 @@
  * The board's side of it, which pins and clocks the sensor has and where the
  * light sensor and the LED's PWM are, comes from the device tree. The tag
  * names GPIOs, the I2C bus and PWM channels by number.
+ *
+ * The T30 has no core and its tags no exposure table. Its loader only powers
+ * and programs the sensor and leaves the light level where the kernel's ISP
+ * driver picks it up.
  */
 
 #include <adc.h>
@@ -42,6 +46,8 @@
 
 #define SADC_DEFAULT_VREF_MV	3300
 #define SADC_LIGHT_CHANNEL	0
+/* The T30's light level is the mean of this many conversions */
+#define ZRT_LIGHT_SAMPLES	5
 
 /* T31 core */
 #define RISCV_ENABLE		0x04
@@ -195,6 +201,9 @@ struct zrt_light {
  * @setting_max: space it has for the sensor settings, after that
  * @setting_max_multi: the same per sensor, in a tag for two or three
  * @packed_tail: flash size of that space where a three-sensor tag packs it
+ * @light: word the kernel's ISP driver reads the light level from, on a SoC
+ *	without the core; 0 where the core and the tag's exposure table take
+ *	it instead
  * @t23: T23 tag layouts and core
  */
 struct zrt_soc {
@@ -204,6 +213,7 @@ struct zrt_soc {
 	u32 setting_max;
 	u32 setting_max_multi;
 	u32 packed_tail;
+	ulong light;
 	bool t23;
 };
 
@@ -383,9 +393,8 @@ static void zrt_sensor_power(struct zrt_priv *zrt, const struct zrt_tag *tag)
 }
 
 /* One conversion of the light sensor, in mV */
-static u32 zrt_read_light(struct zrt_priv *zrt, const struct zrt_ae_table *ae)
+static u32 zrt_adc_mv(struct zrt_priv *zrt, u32 vref)
 {
-	u32 vref = ae->adc_vref == -1 ? SADC_DEFAULT_VREF_MV : ae->adc_vref;
 	unsigned int val = 0, mask = 0x3ff;
 
 	if (CONFIG_IS_ENABLED(ADC) && zrt->adc) {
@@ -396,8 +405,15 @@ static u32 zrt_read_light(struct zrt_priv *zrt, const struct zrt_ae_table *ae)
 		adc_stop(zrt->adc);
 	}
 
+	return val * vref / (mask + 1);
+}
+
+static u32 zrt_read_light(struct zrt_priv *zrt, const struct zrt_ae_table *ae)
+{
+	u32 vref = ae->adc_vref == -1 ? SADC_DEFAULT_VREF_MV : ae->adc_vref;
+
 	/* The vendor loader never passes 0 on */
-	return val * vref / (mask + 1) ?: 1;
+	return zrt_adc_mv(zrt, vref) ?: 1;
 }
 
 static const struct zrt_ae_t23 *zrt_ae_t23(const struct zrt_light *light)
@@ -657,6 +673,27 @@ static int zrt_read_tail(struct zrt_priv *zrt, const struct zrt_tag *tag,
 				      buf + tag->area, &unpacked);
 }
 
+/*
+ * The T30's fast start: no core to start and no exposure table to choose
+ * from. The kernel's ISP driver takes the light level from a fixed word and
+ * finds the sensor programmed.
+ */
+static int zrt_fast_start_light(struct zrt_priv *zrt, struct zrt_tag *tag)
+{
+	u32 mv = 0;
+	int i;
+
+	for (i = 0; i < ZRT_LIGHT_SAMPLES; i++)
+		mv += zrt_adc_mv(zrt, SADC_DEFAULT_VREF_MV);
+	writel(mv / ZRT_LIGHT_SAMPLES, (void *)zrt->soc->light);
+
+	zrt->layout = &zrt_layout_t31;
+	zrt_sensor_power(zrt, tag);
+	tag->sensor_i2c_error = zrt_sensor_program(zrt, tag->sensor[0]) ? -1 : 0;
+
+	return tag->sensor_i2c_error;
+}
+
 int zrt_fast_start(struct zrt_tag *tag)
 {
 	void *buf = map_sysmem(CONFIG_XBURST_ZRT_TAG_ADDR, 0);
@@ -674,7 +711,11 @@ int zrt_fast_start(struct zrt_tag *tag)
 
 	if (!zrt)
 		return -ENODEV;
-	if (!tag->sensor[0] || !ae)
+	if (!tag->sensor[0])
+		return -ENOENT;
+	if (zrt->soc->light)
+		return zrt_fast_start_light(zrt, tag);
+	if (!ae)
 		return -ENOENT;
 
 	/*
@@ -826,8 +867,9 @@ static int zrt_probe(struct udevice *dev)
 
 	zrt->dev = dev;
 	zrt->soc = (const struct zrt_soc *)dev_get_driver_data(dev);
+	/* The core's registers, where there is a core */
 	zrt->core = dev_remap_addr(dev);
-	if (!zrt->core)
+	if (!zrt->core && !zrt->soc->light)
 		return -EINVAL;
 
 	ret = regmap_init_mem(ofnode_parse_phandle(dev_ofnode(dev),
@@ -870,9 +912,15 @@ static const struct zrt_soc zrt_soc_t23 = {
 	.t23 = true,
 };
 
+/* Where the vendor loader leaves the light level and the kernel reads it */
+static const struct zrt_soc zrt_soc_t30 = {
+	.light = 0xa3fffffc,
+};
+
 static const struct udevice_id zrt_ids[] = {
 	{ .compatible = "ingenic,t31-zeratul", .data = (ulong)&zrt_soc_t31 },
 	{ .compatible = "ingenic,t23-zeratul", .data = (ulong)&zrt_soc_t23 },
+	{ .compatible = "ingenic,t30-zeratul", .data = (ulong)&zrt_soc_t30 },
 	{ }
 };
 

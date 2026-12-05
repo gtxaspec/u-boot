@@ -320,7 +320,7 @@ config XBURST_ZRT_TAG_ADDR
 
 config XBURST_ZRT_FAST_START
 	bool "Zeratul fast start: sensor and RISC-V firmware"
-	depends on XBURST_ZRT && (SOC_T31 || SOC_T23)
+	depends on XBURST_ZRT && (SOC_T31 || SOC_T23 || SOC_T30)
 	depends on CLK && DM_GPIO && DM_I2C
 	select MISC
 	select REGMAP
@@ -330,6 +330,9 @@ config XBURST_ZRT_FAST_START
 	  the tag's firmware on the SoC's RISC-V core, so that exposure and
 	  white balance have settled by the time the kernel takes over. A tag
 	  without firmware has the sensor programmed from here instead.
+
+	  The T30 has no RISC-V core: its fast start powers and programs the
+	  sensor and leaves the light level for the kernel's ISP driver.
 
 	  The device tree says what the board has: see the binding,
 	  doc/device-tree-bindings/misc/ingenic,zeratul.yaml. The light sensor

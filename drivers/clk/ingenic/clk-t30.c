@@ -23,7 +23,7 @@
 #include <linux/delay.h>
 #include <dt-bindings/clock/ingenic,t30-cgu.h>
 
-#define T30_CLK_COUNT		(T30_CLK_VPU + 1)
+#define T30_CLK_COUNT		(T30_CLK_EPLL + 1)
 
 /* CPM via the uncached MIPS KSEG1 window (as the other proven drivers). */
 #define T30_CPM_BASE		0xb0000000
@@ -35,6 +35,7 @@
 #define CPM_CLKGR1		0x28
 #define CPM_HELIXCDR		0x30
 #define CPM_MACCDR		0x54
+#define CPM_CPEPCR		0x58	/* EPLL */
 #define CPM_MSC0CDR		0x68
 #define CPM_SSICDR		0x74
 #define CPM_CIMCDR		0x7c
@@ -182,6 +183,8 @@ static ulong t30_clk_get_rate(struct clk *clk)
 		return pll_rate(p, CPM_CPMPCR);
 	case T30_CLK_VPLL:
 		return pll_rate(p, CPM_CPVPCR);
+	case T30_CLK_EPLL:
+		return pll_rate(p, CPM_CPEPCR);
 	case T30_CLK_PCLK:
 	case T30_CLK_SMB0:
 	case T30_CLK_SMB1:
@@ -376,6 +379,16 @@ static const struct clk_ops t30_clk_ops = {
 	.disable  = t30_clk_disable,
 };
 
+static void t30_pll_start(struct t30_cgu_priv *p, u32 reg, u32 val)
+{
+	if (cpm_r(p, reg) & PLL_ON)
+		return;
+
+	cpm_w(p, reg, val);
+	while (!(cpm_r(p, reg) & PLL_ON))
+		;
+}
+
 static int t30_cgu_probe(struct udevice *dev)
 {
 	struct t30_cgu_priv *p = dev_get_priv(dev);
@@ -391,11 +404,13 @@ static int t30_cgu_probe(struct udevice *dev)
 	 * vendor register word for 1200.000 MHz from the 24 MHz
 	 * crystal (measured on T21 silicon, same PLL block).
 	 */
-	if (!(cpm_r(p, CPM_CPVPCR) & PLL_ON)) {
-		cpm_w(p, CPM_CPVPCR, 0x0310086d);
-		while (!(cpm_r(p, CPM_CPVPCR) & PLL_ON))
-			;
-	}
+	t30_pll_start(p, CPM_CPVPCR, 0x0310086d);
+	/*
+	 * Linux takes the sensor clock from the EPLL and reads garbage from
+	 * the sensor while it is down. 1188 MHz, as the vendor's loaders set
+	 * it, is 32 times the usual 37.125 MHz sensor clock.
+	 */
+	t30_pll_start(p, CPM_CPEPCR, 0x0c50c821);
 
 	return 0;
 }

@@ -302,6 +302,23 @@ config XBURST_ZRT
 	  legacy uImage kernel and a compressed initramfs that is unpacked by
 	  the loader and handed over as rd_start/rd_size.
 
+config XBURST_T30_SSI_RATE
+	int "T30: SPL SSI/SFC input clock (Hz)"
+	depends on SOC_T30
+	range 20000000 200000000
+	default 70000000
+	help
+	  SSI clock the SPL sets up for the SFC; the flash line runs at half
+	  of it. The SPL has no clock driver, so "spi-max-frequency" in the
+	  device tree does not change it. The vendor rate is 70 MHz (35 MHz
+	  on the line). The clock is MPLL (1000 MHz) divided by an integer,
+	  rounded to the nearest rate the divider can do, which may be above
+	  the value asked for (120000000 gives 125 MHz). The useful steps
+	  above the vendor rate are 111, 125, 142.9, 166.7 and 200 MHz.
+	  The SFC samples half a cycle late at every rate: the DM SFC driver
+	  sets that delay for "ingenic,t30-sfc". The TPL and the polled
+	  loader read with plain READ (03h) and stay at the vendor rate.
+
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"
 	depends on XBURST_ZRT

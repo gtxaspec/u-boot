@@ -16,7 +16,7 @@
 const struct xburst_tpl_soc xburst_tpl_soc = {
 	.serial_init	= t30_spl_serial_init,
 	.puts		= t30_spl_puts,
-	.sfc_clk_init	= t30_spl_sfc_clk_init,
+	.sfc_clk_init	= t30_tpl_sfc_clk_init,
 	.nor_read	= t30_spl_nor_read,
 	.console_uart	= T30_CONSOLE_UART,
 	.spl_nor_offs	= 0x8000,

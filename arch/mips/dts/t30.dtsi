@@ -224,6 +224,56 @@
 			function = "mac";
 			groups = "mac-rmii";
 		};
+
+		pins_i2c0: i2c0 {
+			function = "i2c0";
+			groups = "i2c0-data";
+		};
+
+		pins_cim_mclk: cim-mclk {
+			function = "cim";
+			groups = "cim-mclk";
+		};
+
+		pins_cim_dvp: cim-dvp {
+			function = "cim";
+			groups = "cim-dvp";
+		};
+	};
+
+	/*
+	 * Zeratul fast start: the image sensor's clock. The T30 has no core
+	 * to run a sensor firmware, so the node has no registers. U-Boot
+	 * only; a board adds the sensor's pins and the light sensor.
+	 */
+	zeratul: fast-start {
+		compatible = "ingenic,t30-zeratul";
+		clocks = <&cgu T30_CLK_CIM>;
+		clock-names = "mclk";
+		ingenic,cpm = <&cgu>;
+		status = "disabled";
+	};
+
+	/* The vendor runs the sensor bus at the standard 100 kHz */
+	i2c0: i2c@10050000 {
+		compatible = "ingenic,t30-i2c", "ingenic,x1000-i2c";
+		reg = <0x10050000 0x1000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		clocks = <&cgu T30_CLK_SMB0>;
+		clock-frequency = <100000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pins_i2c0>;
+		status = "disabled";
+	};
+
+	adc: adc@10070000 {
+		compatible = "ingenic,t30-adc";
+		reg = <0x10070000 0x30>;
+		#io-channel-cells = <1>;
+		clocks = <&cgu T30_CLK_SADC>;
+		clock-names = "adc";
+		status = "disabled";
 	};
 
 	/*

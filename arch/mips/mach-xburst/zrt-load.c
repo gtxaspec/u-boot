@@ -150,10 +150,15 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 	if (!args)
 		return NULL;
 
-	len = sprintf(args, "%s %s lzo_size=%u rd_start=0x%x rd_size=0x%x%s",
-		      tag->cmdline, tag->env, (uint)packed,
-		      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,
-		      slot ? " os2_flag=1" : "");
+	if (!unpacked)
+		len = sprintf(args, "%s %s%s", tag->cmdline, tag->env,
+			      slot ? " os2_flag=1" : "");
+	else
+		len = sprintf(args,
+			      "%s %s lzo_size=%u rd_start=0x%x rd_size=0x%x%s",
+			      tag->cmdline, tag->env, (uint)packed,
+			      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,
+			      slot ? " os2_flag=1" : "");
 	/* The kernel's ISP driver takes silence as "the fast start ran" */
 	if (tag->backup || tag->riscv_fw || tag->sensor_setting_fw)
 		len += sprintf(args + len,

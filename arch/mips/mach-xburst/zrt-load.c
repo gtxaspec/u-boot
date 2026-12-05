@@ -159,8 +159,12 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 			      tag->cmdline, tag->env, (uint)packed,
 			      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,
 			      slot ? " os2_flag=1" : "");
-	/* The kernel's ISP driver takes silence as "the fast start ran" */
-	if (tag->backup || tag->riscv_fw || tag->sensor_setting_fw)
+	/*
+	 * The kernel's ISP driver takes silence as "the fast start ran". The
+	 * T30 has no fast start and no use for them: leave them out there.
+	 */
+	if (!IS_ENABLED(CONFIG_SOC_T30) &&
+	    (tag->backup || tag->riscv_fw || tag->sensor_setting_fw))
 		len += sprintf(args + len,
 			       " tagbk=%u riscv_fw=%d sensor_setting_fw=%d",
 			       tag->backup, tag->riscv_fw,

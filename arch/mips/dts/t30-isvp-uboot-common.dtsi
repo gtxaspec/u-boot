@@ -7,8 +7,9 @@
  * first stage from NOR), so it boots a TPL chain: the mask ROM loads the
  * headered TPL at offset 0; the TPL brings up DDR in cache-as-RAM and reads the
  * DRAM-resident SPL from 0x8000 (= T30_TPL_SPL_NOR_OFFS); the SPL reads U-Boot
- * from 0x18000 (= CONFIG_SYS_SPI_U_BOOT_OFFS). The 2 KiB header CRC7+length is
- * finalized by the family-generic ingenic-t31-spl binman etype.
+ * from CONFIG_SYS_SPI_U_BOOT_OFFS (0x18000 on the plain builds). The 2 KiB
+ * header CRC7+length is finalized by the family-generic ingenic-t31-spl binman
+ * etype.
  *
  * Phase tags: the SPL/TPL devicetrees are fdtgrep-filtered out of the single
  * dt.dtb by bootph tags (TPL keeps bootph-all + bootph-pre-sram; SPL keeps
@@ -19,6 +20,16 @@
  * bootph-some-ram (present in the SPL DM NOR boot and U-Boot pre-reloc, absent
  * from the minimal TPL).
  */
+
+/*
+ * Where U-Boot proper sits in the flash image. This file is also compiled for
+ * builds that have no such image and do not set the option.
+ */
+#if defined(CONFIG_SYS_SPI_U_BOOT_OFFS)
+#define ISVP_FLASH_U_BOOT_OFFS	CONFIG_SYS_SPI_U_BOOT_OFFS
+#else
+#define ISVP_FLASH_U_BOOT_OFFS	0x18000
+#endif
 
 / {
 	binman: binman {
@@ -94,7 +105,7 @@
 
 		u-boot {
 			type = "blob";
-			offset = <0x18000>;
+			offset = <ISVP_FLASH_U_BOOT_OFFS>;
 			filename = "u-boot-lzma.img";
 		};
 	};

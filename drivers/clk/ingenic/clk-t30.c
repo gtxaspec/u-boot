@@ -98,6 +98,9 @@ static const struct t30_clk_desc t30_clks[T30_CLK_COUNT] = {
 	 * divide 50 MHz exactly, so the retarget is a safety net.
 	 */
 	[T30_CLK_GMAC] = { CPM_MACCDR, 29, 28, 27, CPM_CLKGR1, 4, 1 },
+	[T30_CLK_SMB0] = { 0, 0, 0, 0, CPM_CLKGR0, 7 },
+	[T30_CLK_SMB1] = { 0, 0, 0, 0, CPM_CLKGR0, 8 },
+	[T30_CLK_SADC] = { 0, 0, 0, 0, CPM_CLKGR0, 13 },
 	[T30_CLK_UART1] = { 0, 0, 0, 0, CPM_CLKGR0, 15 },
 	[T30_CLK_OTG]  = { 0, 0, 0, 0, CPM_CLKGR0, 3 },
 	[T30_CLK_TCU]  = { 0, 0, 0, 0, CPM_CLKGR0, 30 },
@@ -147,6 +150,22 @@ static ulong t30_parent_rate(struct t30_cgu_priv *p, u32 cdr)
 	}
 }
 
+/* PCLK: SCLK_A or MPLL, as CPCCR selects for the AHB2 domain, over PDIV */
+static ulong t30_pclk_rate(struct t30_cgu_priv *p)
+{
+	u32 cpccr = cpm_r(p, CPM_CPCCR);
+	ulong parent;
+
+	if (((cpccr >> 24) & 3) == 2)
+		parent = pll_rate(p, CPM_CPMPCR);
+	else if ((cpccr >> 30) == 1)
+		parent = EXT_RATE;
+	else
+		parent = pll_rate(p, CPM_CPAPCR);
+
+	return parent / (((cpccr >> 16) & 0xf) + 1);
+}
+
 static ulong t30_clk_get_rate(struct clk *clk)
 {
 	struct t30_cgu_priv *p = dev_get_priv(clk->dev);
@@ -163,6 +182,10 @@ static ulong t30_clk_get_rate(struct clk *clk)
 		return pll_rate(p, CPM_CPMPCR);
 	case T30_CLK_VPLL:
 		return pll_rate(p, CPM_CPVPCR);
+	case T30_CLK_PCLK:
+	case T30_CLK_SMB0:
+	case T30_CLK_SMB1:
+		return t30_pclk_rate(p);
 	case T30_CLK_UART1:
 		return EXT_RATE;	/* T30 UART is clocked from EXT */
 	}

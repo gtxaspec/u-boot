@@ -10,7 +10,9 @@
 #include <mapmem.h>
 #include <spl.h>
 #include <asm/io.h>
+#include <gzip.h>
 #include <linux/lzo.h>
+#include <lzma/LzmaTools.h>
 #include <mach/lzma.h>
 #include <mach/zrt.h>
 
@@ -80,6 +82,39 @@ static int zrt_split_args(char *args)
 	return 0;
 }
 
+/* unpack (or copy) a uImage payload to dst; *out: room in, size out */
+static int zrt_unpack_kernel_data(struct legacy_img_hdr *hdr, void *dst,
+				  size_t len, size_t *out)
+{
+	void *src = hdr + 1;
+	int ret;
+
+	if (zrt_kernel_is_jzlzma(hdr)) {
+		ret = xburst_lzma_decompress(src, len, dst, out);
+	} else if (image_get_comp(hdr) == IH_COMP_LZO) {
+		ret = lzop_decompress(src, len, dst, out);
+	} else if (CONFIG_IS_ENABLED(LZMA) &&
+		   image_get_comp(hdr) == IH_COMP_LZMA) {
+		SizeT lz_out = *out;
+
+		ret = lzmaBuffToBuffDecompress(dst, &lz_out, src, len);
+		*out = lz_out;
+	} else if (CONFIG_IS_ENABLED(GZIP) &&
+		   image_get_comp(hdr) == IH_COMP_GZIP) {
+		unsigned long gz_len = len;
+
+		ret = gunzip(dst, *out, src, &gz_len);
+		*out = gz_len;
+	} else if (image_get_comp(hdr) == IH_COMP_NONE) {
+		memmove(dst, src, len);
+		*out = len;
+		ret = 0;
+	} else {
+		ret = -ENOSYS;
+	}
+	return ret;
+}
+
 static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 			     struct spl_image_info *spl_image)
 {
@@ -92,17 +127,7 @@ static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 	if (!image_check_os(hdr, IH_OS_LINUX))
 		return -EINVAL;
 
-	if (zrt_kernel_is_jzlzma(hdr)) {
-		ret = xburst_lzma_decompress(hdr + 1, len, dst, &out);
-	} else if (image_get_comp(hdr) == IH_COMP_LZO) {
-		ret = lzop_decompress((void *)(hdr + 1), len, dst, &out);
-	} else if (image_get_comp(hdr) == IH_COMP_NONE) {
-		memmove(dst, hdr + 1, len);
-		out = len;
-		ret = 0;
-	} else {
-		ret = -ENOSYS;
-	}
+	ret = zrt_unpack_kernel_data(hdr, dst, len, &out);
 	if (ret)
 		return -EIO;
 
@@ -115,12 +140,28 @@ static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 	return 0;
 }
 
+/* kernel uImage: read, check the data CRC, unpack */
+static int zrt_load_kernel_checked(const struct zrt_image *kernel,
+				   struct spl_image_info *spl_image)
+{
+	struct legacy_img_hdr *hdr;
+	int ret;
+
+	ret = zrt_load_kernel(kernel, &hdr);
+	if (ret)
+		return ret;
+	if (IS_ENABLED(CONFIG_SPL_LEGACY_IMAGE_CRC_CHECK) &&
+	    !image_check_dcrc(hdr))
+		return -EBADMSG;
+
+	return zrt_unpack_kernel(hdr, spl_image);
+}
+
 static int zrt_boot_slot(struct spl_image_info *spl_image,
 			 const struct zrt_tag *tag, int slot)
 {
 	const struct zrt_image *kernel = slot ? &tag->kernel2 : &tag->kernel;
 	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
-	struct legacy_img_hdr *hdr;
 	size_t packed = 0, unpacked = 0;
 	char *args;
 	int ret;
@@ -140,10 +181,7 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	} else if (slot) {
 		return -ENOENT;
 	}
-	ret = zrt_load_kernel(kernel, &hdr);
-	if (ret)
-		return ret;
-	ret = zrt_unpack_kernel(hdr, spl_image);
+	ret = zrt_load_kernel_checked(kernel, spl_image);
 	if (ret)
 		return ret;
 

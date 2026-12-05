@@ -48,8 +48,11 @@
 #define UART_BASE	UART0_BASE
 #define UART_STEP	0x1000
 
-/* Console UART index (UART1, PB23 TX / PB24 RX - same as T31/T23) */
-#define T30_CONSOLE_UART	1
+/*
+ * Console UART index of the TPL and the early SPL output (UART1, PB23 TX /
+ * PB24 RX - same as T31/T23; UART0 with XBURST_T30_CONSOLE_UART0)
+ */
+#define T30_CONSOLE_UART	(IS_ENABLED(CONFIG_XBURST_T30_CONSOLE_UART0) ? 0 : 1)
 
 /* CPM (Clock, Reset, Power Controller) register offsets */
 #define CPM_CPCCR	0x00

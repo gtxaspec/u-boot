@@ -10,6 +10,7 @@
 #include <mapmem.h>
 #include <spl.h>
 #include <asm/io.h>
+#include <asm/mipsregs.h>
 #include <gzip.h>
 #include <linux/lzo.h>
 #include <lzma/LzmaTools.h>
@@ -89,6 +90,34 @@ static int zrt_split_args(char *args)
 	}
 
 	return 0;
+}
+
+/*
+ * The T30 SPL runs with a write-through KSEG0 (see t30/soc.c). Copying
+ * out of the SFC FIFO, the CRC and the unpack then run at ~7 MB/s,
+ * whatever the flash delivers. With XBURST_ZRT_UNPACK_WRITEBACK they run
+ * write-back, and zrt_writeback_end() writes back and invalidates L1 and
+ * L2 whole before going back to write-through, on success and on error.
+ */
+static u32 zrt_writeback_begin(void)
+{
+	u32 c0;
+
+	if (!IS_ENABLED(CONFIG_XBURST_ZRT_UNPACK_WRITEBACK))
+		return 0;
+	c0 = read_c0_config();
+	write_c0_config((c0 & ~CONF_CM_CMASK) | CONF_CM_CACHABLE_NONCOHERENT);
+	__asm__ __volatile__("ehb");
+	return c0;
+}
+
+static void zrt_writeback_end(u32 c0)
+{
+	if (!IS_ENABLED(CONFIG_XBURST_ZRT_UNPACK_WRITEBACK))
+		return;
+	xburst_flush_cache_all();
+	write_c0_config(c0);
+	__asm__ __volatile__("ehb");
 }
 
 /* unpack (or copy) a uImage payload to dst; *out: room in, size out */
@@ -176,6 +205,7 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
 	size_t packed = 0, unpacked = 0;
 	char *args;
+	u32 c0;
 	int ret;
 
 	if (!kernel->size)
@@ -187,13 +217,17 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	 * needs its own ramdisk.
 	 */
 	if (rootfs->size) {
+		c0 = zrt_writeback_begin();
 		ret = zrt_load_rootfs(rootfs, &packed, &unpacked);
+		zrt_writeback_end(c0);
 		if (ret)
 			return ret;
 	} else if (slot) {
 		return -ENOENT;
 	}
+	c0 = zrt_writeback_begin();
 	ret = zrt_load_kernel_checked(kernel, spl_image);
+	zrt_writeback_end(c0);
 	if (ret)
 		return ret;
 
@@ -203,6 +237,16 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 		return -ENOMEM;
 
 	return zrt_split_args(args);
+}
+
+/* the tag (~96 KiB) is read, checked and copied with the write-back cache too */
+static int zrt_read_tag_wb(struct zrt_tag *tag)
+{
+	u32 c0 = zrt_writeback_begin();
+	int ret = zrt_read_tag(tag);
+
+	zrt_writeback_end(c0);
+	return ret;
 }
 
 static int spl_zrt_load_image(struct spl_image_info *spl_image,
@@ -215,7 +259,7 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 		return -ECANCELED;
 
 	xburst_zrt_spl_init();
-	ret = zrt_read_tag(&tag);
+	ret = zrt_read_tag_wb(&tag);
 	if (!ret) {
 		zrt_fast_start(&tag);
 		ret = zrt_boot_slot(spl_image, &tag, 0);

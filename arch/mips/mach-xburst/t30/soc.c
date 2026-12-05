@@ -22,6 +22,12 @@
  *   - before the heavy board_init_r working set, t30_l2_wash() evicts the stale
  *     L2: drop L1 (no writeback needed - write-through left nothing dirty), then
  *     stream ~4 MB of clean DRAM through L1+L2 so every set/way is refilled.
+ *     From then on the L2 is an ordinary cache: dirty lines in it are fine,
+ *     and the index operations of flush_cache() (t30/cache.c) write it back.
+ *   - the Zeratul falcon loader (XBURST_ZRT_UNPACK_WRITEBACK) relies on that:
+ *     it reads the tag and loads and unpacks the kernel and the ramdisk with
+ *     K0 write-back, then writes back and invalidates L1 and L2 whole
+ *     (xburst_flush_cache_all()) and returns to write-through.
  *   - spl_board_prepare_for_boot() flushes and hands U-Boot proper an uncached
  *     K0; its start.S re-inits the caches (mips_cache_reset), so it runs cached.
  * The flow is otherwise the plain T31/T23 one: fdtdec + the DM scan, the
@@ -123,7 +129,8 @@ static int dram_verify(u32 size)
 
 /*
  * Evict the gen-1 ROM's stale, un-init'd L2 before the heavy board_init_r
- * working set. XBurst1 has no L2 invalidate/disable op, but the L2 is an
+ * working set. XBurst1 has no L2 invalidate/disable op (and an index
+ * write-back would write the stale lines to DRAM), but the L2 is an
  * ordinary set-associative cache, so evict the stale lines the ordinary way:
  *   1. drop L1 with Index-Store-Tag (no writeback - the SPL runs write-through,
  *      so nothing is dirty);

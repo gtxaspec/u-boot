@@ -64,6 +64,7 @@ struct t30_clk_desc {
 	u16 gate_reg;	/* CLKGR0/CLKGR1 offset, 0xffff = no gate */
 	u8 gate_bit;	/* gate bit (set = clock disabled) */
 	u8 exact;	/* rate must divide exactly; may retarget the source */
+	u8 keep_src;	/* a rate change keeps the selected source */
 };
 
 #define NO_GATE 0xffff
@@ -85,7 +86,7 @@ static const struct t30_clk_desc t30_clks[T30_CLK_COUNT] = {
 	 */
 	[T30_CLK_VPU]  = { CPM_HELIXCDR, 29, 28, 27, NO_GATE, 0 },
 	[T30_CLK_ISP]  = { CPM_ISPCDR, 29, 28, 27, NO_GATE, 0 },
-	[T30_CLK_CIM]  = { CPM_CIMCDR, 29, 28, 27, NO_GATE, 0 },
+	[T30_CLK_CIM]  = { CPM_CIMCDR, 29, 28, 27, NO_GATE, 0, 0, 1 },
 	[T30_CLK_SFC]  = { CPM_SSICDR, 28, 27, 26, CPM_CLKGR0, 20 },
 	[T30_CLK_MSC0] = { CPM_MSC0CDR, 29, 28, 27, CPM_CLKGR0, 4 },
 	[T30_CLK_MSC1] = { CPM_MSC1CDR, 29, 28, 27, CPM_CLKGR0, 5 },
@@ -227,6 +228,8 @@ static ulong t30_clk_set_rate(struct clk *clk, ulong rate)
 		return -ENOSYS;
 
 	src = CDR_SRC_MPLL;
+	if (d->keep_src)
+		src = (cpm_r(p, d->cdr) & CDR_SRC_MASK) >> CDR_SRC_SHIFT;
 	parent = t30_src_rate(p, src);
 
 	if (d->exact && (!parent || parent % rate)) {

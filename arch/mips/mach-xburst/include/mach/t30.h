@@ -123,20 +123,20 @@
 #define PLL_PLLEN	BIT(0)
 #define PLL_PLLON	BIT(3)	/* PLL stable/lock status */
 
-/* GPIO port register offsets, port stride 0x100 (PA..PD) */
-#define GPIO_PXPIN(n)	(0x00 + (n) * 0x100)
-#define GPIO_PXINT(n)	(0x10 + (n) * 0x100)
-#define GPIO_PXINTS(n)	(0x14 + (n) * 0x100)
-#define GPIO_PXINTC(n)	(0x18 + (n) * 0x100)
-#define GPIO_PXMSK(n)	(0x20 + (n) * 0x100)
-#define GPIO_PXMSKS(n)	(0x24 + (n) * 0x100)
-#define GPIO_PXMSKC(n)	(0x28 + (n) * 0x100)
-#define GPIO_PXPAT1(n)	(0x30 + (n) * 0x100)
-#define GPIO_PXPAT1S(n)	(0x34 + (n) * 0x100)
-#define GPIO_PXPAT1C(n)	(0x38 + (n) * 0x100)
-#define GPIO_PXPAT0(n)	(0x40 + (n) * 0x100)
-#define GPIO_PXPAT0S(n)	(0x44 + (n) * 0x100)
-#define GPIO_PXPAT0C(n)	(0x48 + (n) * 0x100)
+/* GPIO port register offsets, port stride 0x1000 (PA..PD) */
+#define GPIO_PXPIN(n)	(0x00 + (n) * 0x1000)
+#define GPIO_PXINT(n)	(0x10 + (n) * 0x1000)
+#define GPIO_PXINTS(n)	(0x14 + (n) * 0x1000)
+#define GPIO_PXINTC(n)	(0x18 + (n) * 0x1000)
+#define GPIO_PXMSK(n)	(0x20 + (n) * 0x1000)
+#define GPIO_PXMSKS(n)	(0x24 + (n) * 0x1000)
+#define GPIO_PXMSKC(n)	(0x28 + (n) * 0x1000)
+#define GPIO_PXPAT1(n)	(0x30 + (n) * 0x1000)
+#define GPIO_PXPAT1S(n)	(0x34 + (n) * 0x1000)
+#define GPIO_PXPAT1C(n)	(0x38 + (n) * 0x1000)
+#define GPIO_PXPAT0(n)	(0x40 + (n) * 0x1000)
+#define GPIO_PXPAT0S(n)	(0x44 + (n) * 0x1000)
+#define GPIO_PXPAT0C(n)	(0x48 + (n) * 0x1000)
 
 /*
  * SPL/TPL bring-up helpers, defined across t30/{pll,serial,sfc}.c and shared by

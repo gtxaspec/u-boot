@@ -244,6 +244,28 @@ static const struct ingenic_function t31_functions[] = {
 	FUNC("pwm3",  t31_g_pwm3),
 };
 
+/* ---- T30: the classic set plus I2C0 and the image sensor ------------ */
+static const struct ingenic_group t30_groups[] = {
+	GRP("mmc0-1bit",  txx_mmc0_1bit,  0),
+	GRP("mmc0-4bit",  txx_mmc0_4bit,  0),
+	GRP("sfc-data",	  txx_sfc4_data,  1),
+	GRP("uart0-data", txx_uart0_data, 0),
+	GRP("uart1-data", txx_uart1_data, 0),
+	GRP("mac-rmii",	  txx_mac_rmii,	  0),
+	GRP("i2c0-data",  t31_i2c0_data,  1),
+	GRP("cim-mclk",	  t31_cim_mclk,	  1),
+	GRP("cim-dvp",	  t31_cim_dvp,	  1),
+};
+static const struct ingenic_function t30_functions[] = {
+	FUNC("mmc0",  txx_g_mmc0),
+	FUNC("sfc",   txx_g_sfc),
+	FUNC("uart0", txx_g_uart0),
+	FUNC("uart1", txx_g_uart1),
+	FUNC("mac",   txx_g_mac),
+	FUNC("i2c0",  t31_g_i2c0),
+	FUNC("cim",   t31_g_cim),
+};
+
 /* ---- T32/T33: 6-wire SFC0 (func 0) plus the SFC1 park group --------- */
 static const struct ingenic_group t32_groups[] = {
 	GRP("mmc0-1bit",  txx_mmc0_1bit,  0),
@@ -366,10 +388,15 @@ static const struct ingenic_chip_info t10_chip_info = {		/* T10/T20 */
 	.nfunctions = ARRAY_SIZE(txx_classic_functions),
 	.bank_stride = BANK_STRIDE_LEGACY, .pull = INGENIC_PULL_NONE,
 };
-static const struct ingenic_chip_info t21_chip_info = {		/* T21/T30 */
+static const struct ingenic_chip_info t21_chip_info = {		/* T21 */
 	.groups = txx_classic_groups, .ngroups = ARRAY_SIZE(txx_classic_groups),
 	.functions = txx_classic_functions,
 	.nfunctions = ARRAY_SIZE(txx_classic_functions),
+	.bank_stride = BANK_STRIDE, .pull = INGENIC_PULL_FIELD,
+};
+static const struct ingenic_chip_info t30_chip_info = {		/* T30 */
+	.groups = t30_groups, .ngroups = ARRAY_SIZE(t30_groups),
+	.functions = t30_functions, .nfunctions = ARRAY_SIZE(t30_functions),
 	.bank_stride = BANK_STRIDE, .pull = INGENIC_PULL_FIELD,
 };
 static const struct ingenic_chip_info t23_chip_info = {		/* T23 */
@@ -605,7 +632,7 @@ static const struct udevice_id ingenic_pinctrl_ids[] = {
 	{ .compatible = "ingenic,t10-pinctrl", .data = (ulong)&t10_chip_info },
 	{ .compatible = "ingenic,t20-pinctrl", .data = (ulong)&t10_chip_info },
 	{ .compatible = "ingenic,t21-pinctrl", .data = (ulong)&t21_chip_info },
-	{ .compatible = "ingenic,t30-pinctrl", .data = (ulong)&t21_chip_info },
+	{ .compatible = "ingenic,t30-pinctrl", .data = (ulong)&t30_chip_info },
 	{ .compatible = "ingenic,t23-pinctrl", .data = (ulong)&t23_chip_info },
 	{ .compatible = "ingenic,t31-pinctrl", .data = (ulong)&t31_chip_info },
 	{ .compatible = "ingenic,t32-pinctrl", .data = (ulong)&t32_chip_info },

@@ -44,8 +44,17 @@ int spl_start_uboot(void)
 	return zrt_want_uboot;
 }
 
+__weak void xburst_zrt_spl_init(void)
+{
+}
+
+__weak void xburst_zrt_prepare_for_linux(void)
+{
+}
+
 void spl_board_prepare_for_linux(void)
 {
+	xburst_zrt_prepare_for_linux();
 	zrt_fast_start_handover();
 }
 
@@ -205,6 +214,7 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 	if (spl_start_uboot())
 		return -ECANCELED;
 
+	xburst_zrt_spl_init();
 	ret = zrt_read_tag(&tag);
 	if (!ret) {
 		zrt_fast_start(&tag);

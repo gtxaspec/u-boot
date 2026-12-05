@@ -13,7 +13,10 @@
  * Copyright (c) 2019 Ingenic Semiconductor Co.,Ltd
  */
 
+#include <stdio.h>
+#include <time.h>
 #include <asm/io.h>
+#include <linux/errno.h>
 #include <mach/t30.h>
 
 static void cpm_writel(u32 val, unsigned int off)
@@ -67,4 +70,34 @@ void clk_ungate_uart(unsigned int idx)
 
 	clkgr0 &= ~(CPM_CLKGR0_UART0 << idx);
 	cpm_writel(clkgr0, CPM_CLKGR0);
+}
+
+/**
+ * t30_pll_start() - start a PLL that is not running yet
+ * @reg: CPM_CPVPCR or CPM_CPEPCR
+ * @mnod: PLL setting without PLLEN; 0 leaves the PLL alone
+ *
+ * Unlike pll_set(), wait for the lock 10 ms at most: a setting the PLL
+ * does not lock on is reported and the boot goes on, so that it fails
+ * visibly in Linux instead of hanging the SPL.
+ *
+ * Return: 0, or -ETIMEDOUT when the PLL did not lock
+ */
+int t30_pll_start(unsigned int reg, u32 mnod)
+{
+	ulong start;
+
+	if (!mnod || (cpm_readl(reg) & PLL_PLLON))
+		return 0;
+
+	cpm_writel(mnod | PLL_PLLEN, reg);
+	start = get_timer(0);
+	while (!(cpm_readl(reg) & PLL_PLLON)) {
+		if (get_timer(start) > 10) {
+			printf("PLL %#x: no lock\n", reg);
+			return -ETIMEDOUT;
+		}
+	}
+
+	return 0;
 }

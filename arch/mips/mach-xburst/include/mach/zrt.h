@@ -100,4 +100,19 @@ bool zrt_kernel_is_jzlzma(const struct legacy_img_hdr *hdr);
 char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 		   size_t unpacked);
 
+/**
+ * xburst_zrt_spl_init() - SoC setup before the SPL loader reads the tag
+ *
+ * Weak, empty by default.
+ */
+void xburst_zrt_spl_init(void);
+
+/**
+ * xburst_zrt_prepare_for_linux() - SoC setup right before the jump to Linux
+ *
+ * What U-Boot proper would have done on the way to the kernel. Weak, empty
+ * by default.
+ */
+void xburst_zrt_prepare_for_linux(void);
+
 #endif

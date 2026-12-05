@@ -70,6 +70,7 @@
 #define CPM_MSC0CDR	0x68	/* MSC0 clock divider (also MSC src sel) */
 #define CPM_MSC1CDR	0xa4	/* MSC1 clock divider */
 #define CPM_CPCSR	0xd4
+#define CPM_CPEPCR	0x58	/* EPLL */
 #define CPM_CPVPCR	0xe0	/* VPLL (present and used on T30) */
 
 /*
@@ -150,6 +151,7 @@
  */
 void clk_ungate_uart(unsigned int idx);
 void pll_init_params(u32 apll, u32 mpll, u32 cpccr);
+int t30_pll_start(unsigned int reg, u32 mnod);
 void t30_spl_serial_init(void);
 void t30_spl_putc(char c);
 void t30_spl_puts(const char *s);

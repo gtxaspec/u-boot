@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * ISVP-T30 as a Zeratul fast-boot camera, appended to the board's device
+ * tree by the Zeratul defconfigs: the loader's room in the flash and what
+ * the fast start drives.
+ */
+
+#include <dt-bindings/gpio/gpio.h>
+
+/* The loader ends where the environment or the tag begins */
+#if CONFIG_ENV_OFFSET < CONFIG_XBURST_ZRT_TAG_OFFSET
+#define ZRT_LOADER_SIZE		CONFIG_ENV_OFFSET
+#else
+#define ZRT_LOADER_SIZE		CONFIG_XBURST_ZRT_TAG_OFFSET
+#endif
+
+&binman {
+	flash {
+		size = <ZRT_LOADER_SIZE>;
+	};
+};
+
+#ifdef CONFIG_XBURST_ZRT_FAST_START
+/ {
+	aliases {
+		i2c0 = &i2c0;
+	};
+};
+
+&zeratul {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_cim_dvp &pins_cim_mclk>;
+	io-channels = <&adc 0>;
+	power-gpios = <&gpc 14 GPIO_ACTIVE_HIGH>;
+	reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&i2c0 {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&adc {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&pins_cim_mclk { bootph-pre-ram; };
+&pins_i2c0 { bootph-pre-ram; };
+&pins_cim_dvp { bootph-pre-ram; };
+#endif

@@ -3,13 +3,13 @@
 Zeratul fast boot
 =================
 
-Zeratul is Ingenic's firmware layout for battery-powered cameras and
-doorbells built on the T23 and T31 SoCs. Such a device is powered off until a
-button or a motion sensor wakes it, so what counts is the time from power-on to
-the first correctly exposed picture. The layout serves that in two ways: the
+Zeratul is Ingenic's firmware layout for battery-powered cameras and doorbells
+built on the T23, T30 and T31 SoCs. Such a device is powered off until a button
+or a motion sensor wakes it, so what counts is the time from power-on to the
+first correctly exposed picture. The layout serves that in two ways: the
 first-stage loader starts Linux itself, and a small RISC-V core in the SoC
-programs the image sensor and settles exposure and white balance while Linux
-is still booting.
+programs the image sensor and settles exposure and white balance while Linux is
+still booting.
 
 The tag partition
 -----------------
@@ -36,7 +36,8 @@ segment area.
 
 The kernel is a legacy uImage. The root filesystem is a compressed cpio
 archive that the loader unpacks and passes to the kernel as ``rd_start`` and
-``rd_size``. T31 systems compress both with LZO. T23 systems use JZLZMA, a
+``rd_size``. T31 systems compress both with LZO, T30 systems the root
+filesystem only. T23 systems use JZLZMA, a
 bit-packed LZMA variant that only the SoC's hardware decompressor reads; its
 kernels carry the uImage compression ID that otherwise means LZ4.
 
@@ -87,10 +88,27 @@ tag's firmware on the RISC-V core. A tag without firmware has the loader write
 the sensor's register list itself. The kernel command line tells the vendor
 ISP driver what was done.
 
+The T30 has no RISC-V core, and its tags no exposure tables. Its fast start
+reads the light sensor, leaves the level in mV in the last word of RAM below
+64 MiB (0x83fffffc), where the vendor ISP driver reads it, then powers and
+clocks the sensor and writes its register list. Its command line carries
+``rd_start`` and ``rd_size`` only.
+
+The T30 has no LZMA engine either: its loader unpacks LZO, gzip and, with
+the generic decoder, LZMA kernels. With CONFIG_SPL_LEGACY_IMAGE_CRC_CHECK
+the loader checks the kernel's data CRC first and takes a kernel that fails
+it for a bad slot. The T30 defconfigs set it, the others do not.
+A tag may name no root filesystem (``rootfs=0@0``) when the kernel mounts
+one from flash; the command line then has no ``rd_start`` and ``rd_size``.
+The T30 SPL runs with a write-through cache, which leaves reading and
+unpacking the system CPU bound at about 7 MB/s;
+CONFIG_XBURST_ZRT_UNPACK_WRITEBACK switches to write-back for that work.
+
 Device tree
 -----------
 
-The fast start is a device, ``ingenic,t31-zeratul`` or ``ingenic,t23-zeratul``
+The fast start is a device, ``ingenic,t31-zeratul``, ``ingenic,t30-zeratul``
+or ``ingenic,t23-zeratul``
 (doc/device-tree-bindings/misc/ingenic,zeratul.yaml). Its node says what the
 board has around the sensor: the sensor clock and its pins, the ADC channel of
 the light sensor, the LED's PWM, and the sensor's power and reset GPIOs for
@@ -98,9 +116,10 @@ tags that do not describe the power-up themselves. The tag names everything
 else by number: the sensor's I2C bus, found through the ``i2cN`` aliases, and
 the GPIOs of the LEDs and the IR-cut filter.
 
-The ISVP boards' side of it is in ``arch/mips/dts/t31-isvp-zrt.dtsi`` and
-``t23-isvp-zrt.dtsi``, which the Zeratul defconfigs append to the board's
-device tree with CONFIG_DEVICE_TREE_INCLUDES. A board that differs gets a
+The ISVP boards' side of it is in ``arch/mips/dts/t31-isvp-zrt.dtsi``,
+``t30-isvp-zrt.dtsi`` and ``t23-isvp-zrt.dtsi``, which the Zeratul
+defconfigs append to the board's device tree with
+CONFIG_DEVICE_TREE_INCLUDES. A board that differs gets a
 file of its own.
 
 In SPL the fast start needs the clock, pin, GPIO and I2C drivers, and ADC and
@@ -158,6 +177,8 @@ Defconfig                Boot flash  Tag offset
 ``isvp_t31l_zrt``        SPI NOR     0x80000
 ``isvp_t31x_zrt``        SPI NOR     0x80000
 ``isvp_t23zn_zrt``       SPI NOR     0x80000
+``isvp_t30n_zrt``        SPI NOR     0x40000
+``isvp_t30n_zrt320``     SPI NOR     0x40000
 ``isvp_t31x_zrt_nand``   SPI NAND    0x100000
 ``isvp_t23zn_zrt_nand``  SPI NAND    0x100000
 =======================  ==========  ==========
@@ -173,6 +194,30 @@ Offset      Size    Content
 0x070000    64 K    U-Boot environment
 0x080000    352 K   tag
 ==========  ======  ====================================================
+
+The T30 defconfigs keep the tag where vendor and Thingino firmware have it,
+at 0x40000, with a smaller U-Boot. ``isvp_t30n_zrt`` fits the 192 KiB boot
+partition:
+
+==========  ======  =====================================================
+Offset      Size    Content
+==========  ======  =====================================================
+0x000000    192 K   TPL, SPL and U-Boot, which starts at 0x1a000
+0x030000    32 K    U-Boot environment
+0x040000    64 K    tag
+==========  ======  =====================================================
+
+``isvp_t30n_zrt320`` has the fast start and needs a 320 KiB boot partition:
+
+==========  ======  =====================================================
+Offset      Size    Content
+==========  ======  =====================================================
+0x000000    256 K   TPL, SPL and U-Boot, which starts at 0x24000
+0x040000    64 K    tag
+0x050000    64 K    U-Boot environment
+==========  ======  =====================================================
+
+The fast start's SPL does not fit the 192 KiB boot partition with U-Boot.
 
 On SPI NAND the loader has the first megabyte and the tag follows it, where
 vendor firmware has it too. The U-Boot environment is a UBI volume. Everything

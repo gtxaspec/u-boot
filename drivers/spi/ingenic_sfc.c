@@ -53,6 +53,13 @@
  * that misreads at 61 MHz without the delay reads right with it.
  */
 #define SFC_SAMPLE_HALF_CYCLE	1
+#define SFC_SMP_DELAY_MSK	0x1f
+/*
+ * First SFC generation (T30): there is no TRAN_CONF1, the transfer mode
+ * (1-1-4 etc.) is TRAN_CONF[31:29] (vendor jz_sfc.h TRAN_MODE_OFFSET 29),
+ * and the vendor leaves GLB.WP_EN clear.
+ */
+#define SFC_TRAN_MODE_CONF0	BIT(8)
 
 static inline u32 sfc_readl(struct sfc_priv *sfc, unsigned int off)
 {
@@ -221,9 +228,15 @@ static int sfc_hw_exec_op(struct sfc_priv *sfc, const struct spi_mem_op *op)
 	reg.sfc_tran_cfg0.dmy_bits = dummy;
 	sfc_writel(sfc, SFC_TRAN_CONF0(0), reg.b32);
 
-	reg.b32 = sfc_readl(sfc, SFC_TRAN_CONF1(0));
-	reg.sfc_tran_cfg1.tran_md = sfc_set_tran_mode(op);
-	sfc_writel(sfc, SFC_TRAN_CONF1(0), reg.b32);
+	if (dev_get_driver_data(sfc->dev) & SFC_TRAN_MODE_CONF0) {
+		reg.b32 = sfc_readl(sfc, SFC_TRAN_CONF0(0));
+		reg.sfc_tran_cfg0.clk_mode = sfc_set_tran_mode(op);
+		sfc_writel(sfc, SFC_TRAN_CONF0(0), reg.b32);
+	} else {
+		reg.b32 = sfc_readl(sfc, SFC_TRAN_CONF1(0));
+		reg.sfc_tran_cfg1.tran_md = sfc_set_tran_mode(op);
+		sfc_writel(sfc, SFC_TRAN_CONF1(0), reg.b32);
+	}
 
 	sfc_writel(sfc, SFC_DEV_ADDR(0), op->addr.val);
 	sfc_writel(sfc, SFC_DEV_ADDR_PLUS(0), 0);
@@ -252,10 +265,12 @@ static int sfc_hw_exec_op(struct sfc_priv *sfc, const struct spi_mem_op *op)
 static int sfc_hw_init(struct sfc_priv *sfc)
 {
 	sfc_reg_t reg = { 0 };
+	ulong data = dev_get_driver_data(sfc->dev);
+	bool v1 = data & SFC_TRAN_MODE_CONF0;
 	u32 i;
 
 	reg.b32 = sfc_readl(sfc, SFC_GLB0);
-	reg.sfc_glb0.wp_en = 1;
+	reg.sfc_glb0.wp_en = !v1;
 	reg.sfc_glb0.tran_dir = 0;
 	reg.sfc_glb0.op_mode = 0;
 	reg.sfc_glb0.threshold = THRESHOLD;
@@ -265,7 +280,7 @@ static int sfc_hw_init(struct sfc_priv *sfc)
 	reg.sfc_dev_conf.cmd_type = 0;
 	reg.sfc_dev_conf.cpol = 0;
 	reg.sfc_dev_conf.cpha = 0;
-	reg.sfc_dev_conf.smp_delay = dev_get_driver_data(sfc->dev);
+	reg.sfc_dev_conf.smp_delay = data & SFC_SMP_DELAY_MSK;
 	reg.sfc_dev_conf.thold = 0;
 	reg.sfc_dev_conf.tsetup = 0;
 	reg.sfc_dev_conf.tsh = 0;
@@ -275,6 +290,13 @@ static int sfc_hw_init(struct sfc_priv *sfc)
 	sfc_writel(sfc, SFC_DEV_CONF, reg.b32);
 
 	for (i = 0; i < 6; i++) {
+		if (v1) {
+			/* single lane, FMAT 0; there is no TRAN_CONF1 */
+			sfc_writel(sfc, SFC_TRAN_CONF0(i),
+				   sfc_readl(sfc, SFC_TRAN_CONF0(i)) &
+				   ~(TRAN_CONF0_FMAT | TRAN_CONF0_TRAN_MODE));
+			continue;
+		}
 		sfc_writel(sfc, SFC_TRAN_CONF0(i),
 			   sfc_readl(sfc, SFC_TRAN_CONF0(i)) &
 			   ~TRAN_CONF0_FMAT);
@@ -440,6 +462,8 @@ static int sfc_probe(struct udevice *bus)
 
 static const struct udevice_id sfc_ids[] = {
 	{ .compatible = "ingenic,a1-sfc" },
+	{ .compatible = "ingenic,t30-sfc",
+	  .data = SFC_SAMPLE_HALF_CYCLE | SFC_TRAN_MODE_CONF0 },
 	{ .compatible = "ingenic,t31-sfc", .data = SFC_SAMPLE_HALF_CYCLE },
 	{ .compatible = "ingenic,t32-sfc" },
 	{ .compatible = "ingenic,t33-sfc" },

@@ -139,7 +139,7 @@
 	 * register map are the same on T30).
 	 */
 	sfc: spi@13440000 {
-		compatible = "ingenic,t31-sfc";
+		compatible = "ingenic,t30-sfc", "ingenic,t31-sfc";
 		reg = <0x13440000 0x10000>;
 		#address-cells = <1>;
 		#size-cells = <0>;

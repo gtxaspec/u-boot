@@ -25,6 +25,15 @@ struct legacy_img_hdr;
 int zrt_flash_read(u32 offs, size_t len, void *buf);
 
 /**
+ * zrt_flash_single_lane() - read the SPI NOR flash on one data line again
+ *
+ * Fallback after a read error with dual or quad reads.
+ *
+ * Return: true when the read mode was changed
+ */
+bool zrt_flash_single_lane(void);
+
+/**
  * zrt_read_tag() - read the tag from the boot flash and parse it
  * @tag: result; its pointers point into the copy of the tag kept at
  *	CONFIG_XBURST_ZRT_TAG_ADDR, where the kernel looks for it too

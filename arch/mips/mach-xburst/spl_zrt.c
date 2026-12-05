@@ -121,16 +121,25 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	const struct zrt_image *kernel = slot ? &tag->kernel2 : &tag->kernel;
 	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
 	struct legacy_img_hdr *hdr;
-	size_t packed, unpacked;
+	size_t packed = 0, unpacked = 0;
 	char *args;
 	int ret;
 
-	if (!kernel->size || !rootfs->size)
+	if (!kernel->size)
 		return -ENOENT;
 
-	ret = zrt_load_rootfs(rootfs, &packed, &unpacked);
-	if (ret)
-		return ret;
+	/*
+	 * "rootfs=0@0": the root file system stays on flash (root= in the
+	 * command line) and there is no ramdisk to load. A second slot
+	 * needs its own ramdisk.
+	 */
+	if (rootfs->size) {
+		ret = zrt_load_rootfs(rootfs, &packed, &unpacked);
+		if (ret)
+			return ret;
+	} else if (slot) {
+		return -ENOENT;
+	}
 	ret = zrt_load_kernel(kernel, &hdr);
 	if (ret)
 		return ret;

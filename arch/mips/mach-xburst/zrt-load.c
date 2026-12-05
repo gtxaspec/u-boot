@@ -150,20 +150,22 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 	if (!args)
 		return NULL;
 
-	/* The T30's loader passes the root filesystem and nothing else */
-	if (IS_ENABLED(CONFIG_SOC_T30)) {
-		sprintf(args, "%s %s rd_start=0x%x rd_size=0x%x %s",
-			tag->cmdline, tag->env, CONFIG_XBURST_ZRT_RAMDISK_ADDR,
-			(uint)unpacked, slot ? "os2_flag=1" : "");
-		return args;
+	len = sprintf(args, "%s %s", tag->cmdline, tag->env);
+	if (unpacked) {
+		/* The T30's loader leaves the packed size out */
+		if (!IS_ENABLED(CONFIG_SOC_T30))
+			len += sprintf(args + len, " lzo_size=%u", (uint)packed);
+		len += sprintf(args + len, " rd_start=0x%x rd_size=0x%x",
+			       CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked);
 	}
-
-	len = sprintf(args, "%s %s lzo_size=%u rd_start=0x%x rd_size=0x%x%s",
-		      tag->cmdline, tag->env, (uint)packed,
-		      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,
-		      slot ? " os2_flag=1" : "");
-	/* The kernel's ISP driver takes silence as "the fast start ran" */
-	if (tag->backup || tag->riscv_fw || tag->sensor_setting_fw)
+	if (slot)
+		len += sprintf(args + len, " os2_flag=1");
+	/*
+	 * The kernel's ISP driver takes silence as "the fast start ran". The
+	 * T30 has no core to report on.
+	 */
+	if (!IS_ENABLED(CONFIG_SOC_T30) &&
+	    (tag->backup || tag->riscv_fw || tag->sensor_setting_fw))
 		len += sprintf(args + len,
 			       " tagbk=%u riscv_fw=%d sensor_setting_fw=%d",
 			       tag->backup, tag->riscv_fw,

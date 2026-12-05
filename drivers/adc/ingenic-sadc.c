@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * Ingenic T23/T31 SAR A/D controller (SADC)
+ * Ingenic T23/T30/T31 SAR A/D controller (SADC)
  *
  * Single conversions on the auxiliary inputs. The converter is powered
  * up for each conversion and down again once its sample is read.
@@ -138,12 +138,17 @@ static const struct ingenic_sadc_data t23_sadc_data = {
 	.channels = 1,
 };
 
+static const struct ingenic_sadc_data t30_sadc_data = {
+	.channels = 1,
+};
+
 static const struct ingenic_sadc_data t31_sadc_data = {
 	.channels = 3,
 };
 
 static const struct udevice_id ingenic_sadc_ids[] = {
 	{ .compatible = "ingenic,t23-adc", .data = (ulong)&t23_sadc_data },
+	{ .compatible = "ingenic,t30-adc", .data = (ulong)&t30_sadc_data },
 	{ .compatible = "ingenic,t31-adc", .data = (ulong)&t31_sadc_data },
 	{ }
 };

@@ -4,21 +4,21 @@
 $id: http://devicetree.org/schemas/adc/ingenic,t31-adc.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Ingenic T23/T31 SAR A/D controller (SADC)
+title: Ingenic T23/T30/T31 SAR A/D controller (SADC)
 
 maintainers:
   - Alfonso Gamboa <gtxent@gmail.com>
 
 description: |
-  The 10-bit SAR A/D controller of the Ingenic T23 and T31 SoCs converts
-  its auxiliary inputs AUX0 to AUXn one at a time. The T23 has AUX0 only;
-  the T31 has up to three inputs, of which most packages bond out AUX0
-  only.
+  The 10-bit SAR A/D controller of the Ingenic T23, T30 and T31 SoCs
+  converts its auxiliary inputs AUX0 to AUXn one at a time. The T23 and
+  the T30 have AUX0 only; the T31 has up to three inputs, of which most
+  packages bond out AUX0 only.
 
   The properties follow the Linux binding of the older Ingenic ADCs
   (iio/adc/ingenic,adc.yaml). Those compatibles do not fit this block:
   its power-down bit, channel enable bits and data registers are laid out
-  differently and it has no touchscreen or battery channel. The two SoCs
+  differently and it has no touchscreen or battery channel. The SoCs
   differ in the number of channels.
 
   The reference voltage is given with the generic ADC properties of
@@ -28,6 +28,7 @@ properties:
   compatible:
     enum:
       - ingenic,t23-adc
+      - ingenic,t30-adc
       - ingenic,t31-adc
 
   '#io-channel-cells':

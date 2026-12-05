@@ -9,6 +9,7 @@
 #include <mapmem.h>
 #include <asm/sections.h>
 #include <spl.h>
+#include <u-boot/crc.h>
 
 #include <lzma/LzmaTypes.h>
 #include <lzma/LzmaDec.h>
@@ -106,6 +107,20 @@ int spl_load_legacy_lzma(struct spl_image_info *spl_image,
 	}
 
 	load->read(load, dataptr, size, src);
+
+#ifdef CONFIG_SPL_LEGACY_IMAGE_CRC_CHECK
+	/*
+	 * The data CRC covers the compressed payload, not what it unpacks
+	 * to at the load address, where spl_load_image() would check it
+	 */
+	if (crc32_wd(0, src + overhead, spl_image->dcrc_length,
+		     CHUNKSZ_CRC32) != spl_image->dcrc) {
+		puts("SPL: Image data CRC check failed!\n");
+		return -EINVAL;
+	}
+	spl_image->dcrc_length = 0;
+#endif
+
 	ret = lzmaBuffToBuffDecompress(map_sysmem(spl_image->load_addr,
 						  spl_image->size), &lzma_len,
 				       src + overhead, spl_image->size);

@@ -150,6 +150,14 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 	if (!args)
 		return NULL;
 
+	/* The T30's loader passes the root filesystem and nothing else */
+	if (IS_ENABLED(CONFIG_SOC_T30)) {
+		sprintf(args, "%s %s rd_start=0x%x rd_size=0x%x %s",
+			tag->cmdline, tag->env, CONFIG_XBURST_ZRT_RAMDISK_ADDR,
+			(uint)unpacked, slot ? "os2_flag=1" : "");
+		return args;
+	}
+
 	len = sprintf(args, "%s %s lzo_size=%u rd_start=0x%x rd_size=0x%x%s",
 		      tag->cmdline, tag->env, (uint)packed,
 		      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,

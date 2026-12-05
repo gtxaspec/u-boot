@@ -290,7 +290,7 @@ config SPL_XBURST_LZMA
 
 config XBURST_ZRT
 	bool "Ingenic Zeratul fast-boot tag"
-	depends on SOC_T31 || SOC_T23
+	depends on SOC_T31 || SOC_T23 || SOC_T30
 	depends on (DM_SPI_FLASH || MTD_SPI_NAND) && LEGACY_IMAGE_FORMAT
 	select LZO
 	select ZRT_TAG

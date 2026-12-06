@@ -25,6 +25,8 @@
  *      (measured on T20, T21, T23, T30, T31, T32 and T41), so the input
  *      clock is set to twice the speed asked for. The vendor drivers give
  *      the input clock's rate instead: their 50 MHz is 25 MHz here.
+ *   3. The first Dual or Quad Output read is checked against a Fast Read
+ *      on one data line; when they differ, all reads go out on one line.
  */
 
 #include <clk.h>
@@ -35,6 +37,7 @@
 #include <asm/io.h>
 #include <linux/bitops.h>
 #include <linux/err.h>
+#include <linux/mtd/spi-nor.h>
 #include <linux/string.h>
 #include "ingenic_sfc.h"
 
@@ -325,11 +328,78 @@ static int sfc_hw_init(struct sfc_priv *sfc)
 	return 0;
 }
 
+/*
+ * The Fast Read on one data line that reads what a Dual or Quad Output
+ * Fast Read (1-1-2, 1-1-4) reads: the same address and eight dummy cycles.
+ * Return: false for any other operation
+ */
+static bool sfc_one_line_read(const struct spi_mem_op *op,
+			      struct spi_mem_op *one)
+{
+	u8 opcode;
+
+	if (op->data.dir != SPI_MEM_DATA_IN || op->data.buswidth < 2 ||
+	    op->cmd.buswidth != 1 || op->addr.buswidth != 1)
+		return false;
+
+	switch (op->cmd.opcode) {
+	case SPINOR_OP_READ_1_1_2:
+	case SPINOR_OP_READ_1_1_4:
+		opcode = SPINOR_OP_READ_FAST;
+		break;
+	case SPINOR_OP_READ_1_1_2_4B:
+	case SPINOR_OP_READ_1_1_4_4B:
+		opcode = SPINOR_OP_READ_FAST_4B;
+		break;
+	default:
+		return false;
+	}
+
+	*one = *op;
+	one->cmd.opcode = opcode;
+	one->dummy.nbytes = 1;
+	one->dummy.buswidth = 1;
+	one->data.buswidth = 1;
+
+	return true;
+}
+
+/*
+ * Once, after the first read of SFC_RX_CHECK_LEN bytes or more on two or
+ * four data lines: read its start again on one line. When the two differ,
+ * the extra lines do not work (not wired, the flash's QE bit clear, a
+ * controller set up wrong), and the read and all that follow go out on one
+ * line.
+ */
+static int sfc_rx_check(struct sfc_priv *sfc, const struct spi_mem_op *op,
+			const struct spi_mem_op *one)
+{
+	struct spi_mem_op check = *one;
+	u8 buf[SFC_RX_CHECK_LEN];
+	int ret;
+
+	sfc->rx_checked = true;
+	check.data.nbytes = sizeof(buf);
+	check.data.buf.in = buf;
+	ret = sfc_hw_exec_op(sfc, &check);
+	if (ret)
+		return ret;
+	if (!memcmp(buf, op->data.buf.in, sizeof(buf)))
+		return 0;
+
+	printf("SFC: reads on %u lines failed, using one\n", op->data.buswidth);
+	sfc->rx_one_line = true;
+
+	return sfc_hw_exec_op(sfc, one);
+}
+
 /* SPI-MEM entry point */
 static int sfc_exec_op(struct spi_slave *slave, const struct spi_mem_op *op)
 {
 	struct udevice *bus = slave->dev->parent;
 	struct sfc_priv *sfc = dev_get_priv(bus);
+	struct spi_mem_op one;
+	bool wide;
 	int ret;
 
 	if (!op->cmd.buswidth || op->cmd.buswidth > 4)
@@ -339,7 +409,14 @@ static int sfc_exec_op(struct spi_slave *slave, const struct spi_mem_op *op)
 	if (op->data.nbytes && (!op->data.buswidth || op->data.buswidth > 4))
 		return -EINVAL;
 
-	ret = sfc_hw_exec_op(sfc, op);
+	wide = sfc_one_line_read(op, &one);
+	if (wide && sfc->rx_one_line)
+		ret = sfc_hw_exec_op(sfc, &one);
+	else
+		ret = sfc_hw_exec_op(sfc, op);
+	if (!ret && wide && !sfc->rx_one_line && !sfc->rx_checked &&
+	    op->data.nbytes >= SFC_RX_CHECK_LEN)
+		ret = sfc_rx_check(sfc, op, &one);
 	if (ret) {
 		printf("SFC: operation failed: %d\n", ret);
 		return ret;

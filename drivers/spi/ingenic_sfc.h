@@ -98,6 +98,9 @@
 
 #define SFC_DEFAULT_FREQ		12000000	/* on the flash's clock line */
 
+/* Bytes a read on two or four data lines is checked against one line */
+#define SFC_RX_CHECK_LEN		64
+
 /* SFC controller private data */
 struct sfc_priv {
 	struct udevice *dev;
@@ -105,6 +108,8 @@ struct sfc_priv {
 	struct clk clk;
 	u32 max_freq;
 	u32 mode;
+	bool rx_checked;	/* reads on 2 or 4 lines were checked */
+	bool rx_one_line;	/* reads on 2 or 4 lines go out on one */
 };
 
 /*

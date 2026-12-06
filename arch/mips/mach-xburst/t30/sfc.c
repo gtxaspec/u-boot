@@ -44,7 +44,6 @@
  * runs MPLL 1000 MHz.
  */
 #define T30_MPLL_RATE		1000000000U
-#define T30_SSI_RATE_VENDOR	70000000U
 #define T30_SSI_RATE		((unsigned int)CONFIG_XBURST_T30_SSI_RATE)
 
 /*
@@ -57,6 +56,7 @@
  */
 #define T30_SSI_RATE_SMP_DELAY	100000000U
 #define DEV_CONF_SMP_DELAY_HALF	BIT(16)
+#define DEV_CONF_SMP_DELAY_MSK	GENMASK(17, 16)
 
 static u32 cpm_readl(unsigned int off)
 {
@@ -130,6 +130,18 @@ static void sfc_setup(unsigned int rate)
 void t30_spl_sfc_clk_init(void)
 {
 	sfc_setup(T30_SSI_RATE);
+}
+
+/*
+ * Back to the vendor rate without the sample delay, after a read error at
+ * a faster XBURST_T30_SSI_RATE (timing margins shrink when the SoC is
+ * hot). The SFC is idle between the reads.
+ */
+void t30_spl_sfc_slow(void)
+{
+	ssi_clk_set_rate(T30_SSI_RATE_VENDOR);
+	jz_sfc_writel(jz_sfc_readl(SFC_DEV_CONF) & ~DEV_CONF_SMP_DELAY_MSK,
+		      SFC_DEV_CONF);
 }
 
 /*

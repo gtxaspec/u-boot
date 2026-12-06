@@ -49,6 +49,11 @@ __weak void xburst_zrt_spl_init(void)
 {
 }
 
+__weak bool xburst_zrt_flash_slower(void)
+{
+	return false;
+}
+
 __weak void xburst_zrt_prepare_for_linux(void)
 {
 }
@@ -266,7 +271,8 @@ static bool zrt_read_error(int err)
  */
 static bool zrt_flash_fallback(int err)
 {
-	return zrt_read_error(err) && zrt_flash_single_lane();
+	return zrt_read_error(err) &&
+	       (zrt_flash_single_lane() || xburst_zrt_flash_slower());
 }
 
 /* the tag (~96 KiB) is read, checked and copied with the write-back cache too */
@@ -289,13 +295,14 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 		return -ECANCELED;
 
 	xburst_zrt_spl_init();
+	/* each fallback step (one line, then the slower clock) is taken once */
 	ret = zrt_read_tag_wb(&tag);
-	if (zrt_flash_fallback(ret))
+	while (zrt_flash_fallback(ret))
 		ret = zrt_read_tag_wb(&tag);
 	if (!ret) {
 		zrt_fast_start(&tag);
 		ret = zrt_boot_slot(spl_image, &tag, 0);
-		if (zrt_flash_fallback(ret))
+		while (zrt_flash_fallback(ret))
 			ret = zrt_boot_slot(spl_image, &tag, 0);
 		if (ret)
 			ret = zrt_boot_slot(spl_image, &tag, 1);

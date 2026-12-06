@@ -54,6 +54,17 @@ void xburst_zrt_spl_init(void)
 	t30_zrt_gpio_default(CONFIG_XBURST_ZRT_GPIO_DEFAULT);
 }
 
+bool xburst_zrt_flash_slower(void)
+{
+	static bool done;
+
+	if (done || CONFIG_XBURST_T30_SSI_RATE <= T30_SSI_RATE_VENDOR)
+		return false;
+	done = true;
+	t30_spl_sfc_slow();
+	return true;
+}
+
 void xburst_zrt_prepare_for_linux(void)
 {
 	t30_pll_start(CPM_CPVPCR, CONFIG_XBURST_ZRT_T30_VPLL);

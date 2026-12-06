@@ -117,6 +117,15 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 void xburst_zrt_spl_init(void);
 
 /**
+ * xburst_zrt_flash_slower() - read the boot flash with a slower clock
+ *
+ * Fallback after a read error. Weak, returns false by default.
+ *
+ * Return: true when the clock was lowered
+ */
+bool xburst_zrt_flash_slower(void);
+
+/**
  * xburst_flush_cache_all() - write back and invalidate L1 D, L2 and L1 I whole
  *
  * Needed by XBURST_ZRT_UNPACK_WRITEBACK, from the SoC (T30: t30/cache.c).

@@ -156,8 +156,11 @@ void xburst_flush_cache_all(void);
 void t30_spl_serial_init(void);
 void t30_spl_putc(char c);
 void t30_spl_puts(const char *s);
+/* vendor SSI/SFC input clock (35 MHz on the flash line) */
+#define T30_SSI_RATE_VENDOR	70000000U
 void t30_spl_sfc_clk_init(void);
 void t30_tpl_sfc_clk_init(void);
+void t30_spl_sfc_slow(void);
 void t30_spl_nor_read(unsigned int nor_off, unsigned int *dst,
 		      unsigned int bytes);
 

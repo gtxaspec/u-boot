@@ -25,6 +25,17 @@ struct legacy_img_hdr;
 int zrt_flash_read(u32 offs, size_t len, void *buf);
 
 /**
+ * zrt_flash_fallback() - read the boot flash in a safer way from now on
+ *
+ * After a read that failed its checks, through the SPI uclass: SPI NOR on
+ * two or four data lines is probed again on one (needs DM_DEVICE_REMOVE),
+ * then its max_hz is halved from the speed in use. Each step is taken once.
+ *
+ * Return: true when the next read is narrower or slower
+ */
+bool zrt_flash_fallback(void);
+
+/**
  * zrt_read_tag() - read the tag from the boot flash and parse it
  * @tag: result; its pointers point into the copy of the tag kept at
  *	CONFIG_XBURST_ZRT_TAG_ADDR, where the kernel looks for it too

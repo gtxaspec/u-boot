@@ -129,7 +129,7 @@ static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 
 	ret = zrt_unpack_kernel_data(hdr, dst, len, &out);
 	if (ret)
-		return -EIO;
+		return ret == -ENOSYS ? ret : -EIO;
 
 	spl_image->name = "Linux";
 	spl_image->os = IH_OS_LINUX;
@@ -197,6 +197,33 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	return zrt_split_args(args);
 }
 
+/*
+ * Whether an error may come from a bad flash read, which a slower or
+ * narrower read can fix: a read error or timeout, a bad checksum, or a bad
+ * magic or size (-EINVAL, what a garbled header looks like). A missing
+ * image, a compression the SPL cannot unpack, no memory and so on are not.
+ */
+static bool zrt_read_error(int err)
+{
+	switch (err) {
+	case 0:
+	case -ENOENT:
+	case -ENOSYS:
+	case -ENOMEM:
+	case -EPROTONOSUPPORT:
+	case -ECANCELED:
+		return false;
+	default:
+		return true;
+	}
+}
+
+/* After a read error: read again if there is a safer way left */
+static bool zrt_read_again(int err)
+{
+	return zrt_read_error(err) && zrt_flash_fallback();
+}
+
 /* the tag (~96 KiB) is read, checked and copied with the write-back cache too */
 static int zrt_read_tag_wb(struct zrt_tag *tag)
 {
@@ -218,10 +245,15 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 	if (spl_start_uboot())
 		return -ECANCELED;
 
+	/* each fallback step (one line, then half the clock) is taken once */
 	ret = zrt_read_tag_wb(&tag);
+	while (zrt_read_again(ret))
+		ret = zrt_read_tag_wb(&tag);
 	if (!ret) {
 		zrt_fast_start(&tag);
 		ret = zrt_boot_slot(spl_image, &tag, 0);
+		while (zrt_read_again(ret))
+			ret = zrt_boot_slot(spl_image, &tag, 0);
 		if (ret)
 			ret = zrt_boot_slot(spl_image, &tag, 1);
 	}

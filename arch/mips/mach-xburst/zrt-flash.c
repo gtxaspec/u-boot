@@ -11,7 +11,9 @@
 #include <dm.h>
 #include <mtd.h>
 #include <nand.h>
+#include <spi.h>
 #include <spi_flash.h>
+#include <dm/device-internal.h>
 #include <linux/kernel.h>
 #include <linux/mtd/mtd.h>
 #include <mach/zrt.h>
@@ -70,3 +72,44 @@ int zrt_flash_read(u32 offs, size_t len, void *buf)
 
 	return spi_flash_read_dm(dev, offs, len, buf);
 }
+
+#if CONFIG_IS_ENABLED(DM_SPI)
+bool zrt_flash_fallback(void)
+{
+	static bool slowed;
+	struct dm_spi_slave_plat *plat;
+	struct dm_spi_bus *bus;
+	struct spi_slave *slave;
+	struct udevice *dev;
+	uint speed;
+
+	if (uclass_first_device_err(UCLASS_SPI_FLASH, &dev))
+		return false;
+
+	/* probed again without them, spi-nor picks a read on one line */
+	plat = dev_get_parent_plat(dev);
+	if (CONFIG_IS_ENABLED(DM_DEVICE_REMOVE) &&
+	    plat->mode & (SPI_RX_DUAL | SPI_RX_QUAD)) {
+		plat->mode &= ~(SPI_RX_DUAL | SPI_RX_QUAD);
+		return !device_remove(dev, DM_REMOVE_NORMAL) &&
+		       !device_probe(dev);
+	}
+
+	/* the SPI uclass sets the lower speed when it next claims the bus */
+	slave = dev_get_parent_priv(dev);
+	bus = dev_get_uclass_priv(dev_get_parent(dev));
+	speed = bus->speed ? bus->speed : slave->max_hz;
+	if (slowed || speed < 2)
+		return false;
+	slowed = true;
+	slave->max_hz = speed / 2;
+
+	return true;
+}
+#else
+/* an SPL on SPI NAND reads with sfc-nand.c, not through the SPI uclass */
+bool zrt_flash_fallback(void)
+{
+	return false;
+}
+#endif

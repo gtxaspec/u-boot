@@ -178,6 +178,8 @@ static int sfc_read_data(struct sfc_priv *sfc, void *data, u32 len)
 static int sfc_hw_exec_op(struct sfc_priv *sfc, const struct spi_mem_op *op)
 {
 	u32 timeout = 0xffff;
+	u32 left = 0;
+	int ret;
 	u32 dummy = 0;
 	u32 data_dir = 1;
 	sfc_reg_t reg = { 0 };
@@ -242,15 +244,18 @@ static int sfc_hw_exec_op(struct sfc_priv *sfc, const struct spi_mem_op *op)
 	sfc_writel(sfc, SFC_DEV_ADDR_PLUS(0), 0);
 	sfc_writel(sfc, SFC_TRIG, TRIG_START);
 
+	/* the FIFO helpers return the bytes left after a timeout */
 	if (op->data.dir == SPI_MEM_DATA_OUT)
-		sfc_write_data(sfc, op->data.buf.out, op->data.nbytes);
+		left = sfc_write_data(sfc, op->data.buf.out, op->data.nbytes);
 	else if (op->data.dir == SPI_MEM_DATA_IN)
-		sfc_read_data(sfc, op->data.buf.in, op->data.nbytes);
+		left = sfc_read_data(sfc, op->data.buf.in, op->data.nbytes);
+	ret = left ? -ETIMEDOUT : 0;
 
 	timeout = 0xffff;
 	while (!(sfc_readl(sfc, SFC_SR) & SR_END)) {
 		if (timeout == 0) {
 			printf("SFC: wait end timeout\n");
+			ret = -ETIMEDOUT;
 			break;
 		}
 		timeout--;
@@ -259,7 +264,7 @@ static int sfc_hw_exec_op(struct sfc_priv *sfc, const struct spi_mem_op *op)
 	if (sfc_readl(sfc, SFC_SR) & SR_END)
 		sfc_writel(sfc, SFC_SCR, CLR_END);
 
-	return 0;
+	return ret;
 }
 
 static int sfc_hw_init(struct sfc_priv *sfc)

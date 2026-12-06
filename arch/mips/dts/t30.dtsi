@@ -133,10 +133,10 @@
 	};
 
 	/*
-	 * SFC SPI-NOR controller - identical IP to T31; the in-tree
-	 * ingenic_sfc driver matches "ingenic,t31-sfc" (kept as the
-	 * compatible since that is the only match string; the block and
-	 * register map are the same on T30).
+	 * SFC SPI-NOR controller, first generation: the transfer mode is in
+	 * TRAN_CONF0 (there is no TRAN_CONF1), which "ingenic,t30-sfc"
+	 * selects in the ingenic_sfc driver. With the "ingenic,t31-sfc"
+	 * fallback alone, only single-line reads work.
 	 */
 	sfc: spi@13440000 {
 		compatible = "ingenic,t30-sfc", "ingenic,t31-sfc";

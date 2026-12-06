@@ -231,6 +231,7 @@ static int sfc_hw_exec_op(struct sfc_priv *sfc, const struct spi_mem_op *op)
 	sfc_writel(sfc, SFC_TRAN_CONF0(0), reg.b32);
 
 	if (dev_get_driver_data(sfc->dev) & SFC_TRAN_MODE_CONF0) {
+		/* bits 31:29, called clk_mode in the later generations */
 		reg.b32 = sfc_readl(sfc, SFC_TRAN_CONF0(0));
 		reg.sfc_tran_cfg0.clk_mode = sfc_set_tran_mode(op);
 		sfc_writel(sfc, SFC_TRAN_CONF0(0), reg.b32);

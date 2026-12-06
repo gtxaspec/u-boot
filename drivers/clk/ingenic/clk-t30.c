@@ -17,6 +17,7 @@
 
 #include <clk-uclass.h>
 #include <dm.h>
+#include <wait_bit.h>
 #include <dm/device_compat.h>
 #include <asm/io.h>
 #include <linux/bitops.h>
@@ -379,14 +380,24 @@ static const struct clk_ops t30_clk_ops = {
 	.disable  = t30_clk_disable,
 };
 
-static void t30_pll_start(struct t30_cgu_priv *p, u32 reg, u32 val)
+/*
+ * Wait for the lock 10 ms at most: a PLL that does not lock is reported
+ * and the boot goes on, so that it fails visibly in Linux instead of
+ * hanging the SPL or U-Boot.
+ */
+static int t30_pll_start(struct t30_cgu_priv *p, u32 reg, u32 val)
 {
+	int ret;
+
 	if (cpm_r(p, reg) & PLL_ON)
-		return;
+		return 0;
 
 	cpm_w(p, reg, val);
-	while (!(cpm_r(p, reg) & PLL_ON))
-		;
+	ret = wait_for_bit_le32(p->base + reg, PLL_ON, true, 10, false);
+	if (ret)
+		printf("PLL %#x: no lock\n", reg);
+
+	return ret;
 }
 
 static int t30_cgu_probe(struct udevice *dev)

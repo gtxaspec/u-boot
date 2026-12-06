@@ -316,11 +316,11 @@ config XBURST_ZRT_UNPACK_WRITEBACK
 	depends on SPL_XBURST_ZRT && SOC_T30
 	help
 	  The T30 SPL runs write-through (Config0.K0 = 1), which makes
-	  reading, checking and unpacking the kernel and the ramdisk CPU
-	  bound at ~7 MB/s (an LZMA kernel takes ~4 s to unpack). With this
-	  the loader switches to write-back for that work only, then writes
-	  back and invalidates the whole L1 and L2 before it returns to
-	  write-through.
+	  reading the tag, and reading, checking and unpacking the kernel
+	  and the ramdisk CPU bound at ~7 MB/s (an LZMA kernel takes ~4 s to
+	  unpack). With this the loader switches to write-back for that
+	  work only, then writes back and invalidates the whole L1 and L2
+	  before it returns to write-through.
 
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"

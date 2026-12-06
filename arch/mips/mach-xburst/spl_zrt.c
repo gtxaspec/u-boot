@@ -197,6 +197,18 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	return zrt_split_args(args);
 }
 
+/* the tag (~96 KiB) is read, checked and copied with the write-back cache too */
+static int zrt_read_tag_wb(struct zrt_tag *tag)
+{
+	int ret;
+
+	zrt_writeback_begin();
+	ret = zrt_read_tag(tag);
+	zrt_writeback_end();
+
+	return ret;
+}
+
 static int spl_zrt_load_image(struct spl_image_info *spl_image,
 			      struct spl_boot_device *bootdev)
 {
@@ -206,7 +218,7 @@ static int spl_zrt_load_image(struct spl_image_info *spl_image,
 	if (spl_start_uboot())
 		return -ECANCELED;
 
-	ret = zrt_read_tag(&tag);
+	ret = zrt_read_tag_wb(&tag);
 	if (!ret) {
 		zrt_fast_start(&tag);
 		ret = zrt_boot_slot(spl_image, &tag, 0);

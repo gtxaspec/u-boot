@@ -10,7 +10,9 @@
 #include <mapmem.h>
 #include <spl.h>
 #include <asm/io.h>
+#include <gzip.h>
 #include <linux/lzo.h>
+#include <lzma/LzmaTools.h>
 #include <mach/lzma.h>
 #include <mach/zrt.h>
 
@@ -80,6 +82,39 @@ static int zrt_split_args(char *args)
 	return 0;
 }
 
+/* unpack (or copy) a uImage payload to dst; *out: room in, size out */
+static int zrt_unpack_kernel_data(struct legacy_img_hdr *hdr, void *dst,
+				  size_t len, size_t *out)
+{
+	void *src = hdr + 1;
+	int ret;
+
+	if (zrt_kernel_is_jzlzma(hdr)) {
+		ret = xburst_lzma_decompress(src, len, dst, out);
+	} else if (image_get_comp(hdr) == IH_COMP_LZO) {
+		ret = lzop_decompress(src, len, dst, out);
+	} else if (CONFIG_IS_ENABLED(LZMA) &&
+		   image_get_comp(hdr) == IH_COMP_LZMA) {
+		SizeT lz_out = *out;
+
+		ret = lzmaBuffToBuffDecompress(dst, &lz_out, src, len);
+		*out = lz_out;
+	} else if (CONFIG_IS_ENABLED(GZIP) &&
+		   image_get_comp(hdr) == IH_COMP_GZIP) {
+		unsigned long gz_len = len;
+
+		ret = gunzip(dst, *out, src, &gz_len);
+		*out = gz_len;
+	} else if (image_get_comp(hdr) == IH_COMP_NONE) {
+		memmove(dst, src, len);
+		*out = len;
+		ret = 0;
+	} else {
+		ret = -ENOSYS;
+	}
+	return ret;
+}
+
 static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 			     struct spl_image_info *spl_image)
 {
@@ -92,17 +127,7 @@ static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 	if (!image_check_os(hdr, IH_OS_LINUX))
 		return -EINVAL;
 
-	if (zrt_kernel_is_jzlzma(hdr)) {
-		ret = xburst_lzma_decompress(hdr + 1, len, dst, &out);
-	} else if (image_get_comp(hdr) == IH_COMP_LZO) {
-		ret = lzop_decompress((void *)(hdr + 1), len, dst, &out);
-	} else if (image_get_comp(hdr) == IH_COMP_NONE) {
-		memmove(dst, hdr + 1, len);
-		out = len;
-		ret = 0;
-	} else {
-		ret = -ENOSYS;
-	}
+	ret = zrt_unpack_kernel_data(hdr, dst, len, &out);
 	if (ret)
 		return -EIO;
 

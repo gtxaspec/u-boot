@@ -1306,6 +1306,7 @@ F:	doc/device-tree-bindings/memory-controllers/ingenic,*-ddr-*.yaml
 F:	doc/device-tree-bindings/misc/ingenic,t23-lzma.yaml
 F:	doc/device-tree-bindings/misc/ingenic,zeratul.yaml
 F:	doc/device-tree-bindings/pwm/ingenic,t31-pwm.yaml
+F:	doc/device-tree-bindings/spi/ingenic,sfc.yaml
 F:	doc/usage/cmd/zrt.rst
 F:	drivers/adc/ingenic-sadc.c
 F:	drivers/i2c/ingenic_i2c.c

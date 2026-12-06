@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/spi/ingenic,sfc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic SFC (SPI flash controller)
+
+maintainers:
+  - gtxaspec <gtxent@gmail.com>
+
+description: |
+  The SPI flash controller of the Ingenic T-series and A1 SoCs. It runs
+  SPI memory operations (command, address, dummy cycles, data) on one, two
+  or four data lines and has one chip select.
+
+  The flash's clock line runs at half the controller's input clock, so the
+  driver sets the input clock to twice the speed asked for. Speeds in
+  "spi-max-frequency", on the controller and on the flash node, are those
+  of the clock line.
+
+  The first controller generation, that of the T30, keeps the transfer
+  mode in TRAN_CONF0 and has no TRAN_CONF1. With "ingenic,t31-sfc" alone
+  it reads on one data line only.
+
+allOf:
+  - $ref: spi-controller.yaml#
+
+properties:
+  compatible:
+    oneOf:
+      - enum:
+          - ingenic,a1-sfc
+          - ingenic,t31-sfc
+          - ingenic,t32-sfc
+          - ingenic,t33-sfc
+          - ingenic,t40-sfc
+          - ingenic,t41-sfc
+      - items:
+          - const: ingenic,t30-sfc
+          - const: ingenic,t31-sfc
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+    description: the controller's input clock (SSI/SFC divider of the CGU)
+
+  spi-max-frequency:
+    description: highest speed of the flash's clock line, in Hz
+
+  pinctrl-0: true
+
+  pinctrl-names:
+    const: default
+
+required:
+  - compatible
+  - reg
+  - "#address-cells"
+  - "#size-cells"
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t30-cgu.h>
+
+    spi@13440000 {
+        compatible = "ingenic,t30-sfc", "ingenic,t31-sfc";
+        reg = <0x13440000 0x10000>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        clocks = <&cgu T30_CLK_SFC>;
+        spi-max-frequency = <50000000>;
+        pinctrl-names = "default";
+        pinctrl-0 = <&pins_sfc>;
+
+        flash@0 {
+            compatible = "jedec,spi-nor";
+            reg = <0>;
+            spi-max-frequency = <50000000>;
+            spi-rx-bus-width = <4>;
+        };
+    };

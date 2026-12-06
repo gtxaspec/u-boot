@@ -382,6 +382,7 @@ config SPL_XBURST_ZRT
 	bool "Boot Zeratul systems straight from SPL"
 	depends on XBURST_ZRT && SPL_OS_BOOT
 	depends on SPL_DM_SPI_FLASH || SPL_XBURST1_SFC_NAND_BOOT
+	select SPL_CRC32
 	select SPL_LZO
 	select SPL_ZRT_TAG
 	help

@@ -140,12 +140,31 @@ static int zrt_unpack_kernel(struct legacy_img_hdr *hdr,
 	return 0;
 }
 
+/*
+ * kernel uImage: read, check the header and the data CRC, unpack. The size
+ * in the header is checked against the tag before the read; a bad read of
+ * the load address or the entry point only shows in the header CRC.
+ */
+static int zrt_load_kernel_checked(const struct zrt_image *kernel,
+				   struct spl_image_info *spl_image)
+{
+	struct legacy_img_hdr *hdr;
+	int ret;
+
+	ret = zrt_load_kernel(kernel, &hdr);
+	if (ret)
+		return ret;
+	if (!image_check_hcrc(hdr) || !image_check_dcrc(hdr))
+		return -EBADMSG;
+
+	return zrt_unpack_kernel(hdr, spl_image);
+}
+
 static int zrt_boot_slot(struct spl_image_info *spl_image,
 			 const struct zrt_tag *tag, int slot)
 {
 	const struct zrt_image *kernel = slot ? &tag->kernel2 : &tag->kernel;
 	const struct zrt_image *rootfs = slot ? &tag->rootfs2 : &tag->rootfs;
-	struct legacy_img_hdr *hdr;
 	size_t packed = 0, unpacked = 0;
 	char *args;
 	int ret;
@@ -165,10 +184,7 @@ static int zrt_boot_slot(struct spl_image_info *spl_image,
 	} else if (slot) {
 		return -ENOENT;
 	}
-	ret = zrt_load_kernel(kernel, &hdr);
-	if (ret)
-		return ret;
-	ret = zrt_unpack_kernel(hdr, spl_image);
+	ret = zrt_load_kernel_checked(kernel, spl_image);
 	if (ret)
 		return ret;
 

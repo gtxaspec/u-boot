@@ -63,6 +63,14 @@
  * and the vendor leaves GLB.WP_EN clear.
  */
 #define SFC_TRAN_MODE_CONF0	BIT(8)
+/*
+ * The T30's vendor kernel samples half a cycle late from an input clock of
+ * 100 MHz on, and on time below, as its loaders read. Where the rate is
+ * known, the half cycle follows it; a T30N reads corrupt data at 200 MHz
+ * without it.
+ */
+#define SFC_SMP_DELAY_BY_RATE	BIT(9)
+#define SFC_SMP_DELAY_MIN_RATE	100000000
 
 static inline u32 sfc_readl(struct sfc_priv *sfc, unsigned int off)
 {
@@ -445,6 +453,16 @@ static int sfc_set_speed(struct udevice *bus, uint speed)
 	if (IS_ERR_VALUE(rate))
 		rate = clk_get_rate(&sfc->clk);
 
+	if (!IS_ERR_VALUE(rate) && rate &&
+	    dev_get_driver_data(bus) & SFC_SMP_DELAY_BY_RATE) {
+		sfc_reg_t reg;
+
+		reg.b32 = sfc_readl(sfc, SFC_DEV_CONF);
+		reg.sfc_dev_conf.smp_delay = rate < SFC_SMP_DELAY_MIN_RATE ?
+					     0 : SFC_SAMPLE_HALF_CYCLE;
+		sfc_writel(sfc, SFC_DEV_CONF, reg.b32);
+	}
+
 	sfc_debug("SFC: %u Hz asked, input clock %lu Hz\n", speed, rate);
 
 	return 0;
@@ -546,7 +564,8 @@ static int sfc_probe(struct udevice *bus)
 static const struct udevice_id sfc_ids[] = {
 	{ .compatible = "ingenic,a1-sfc" },
 	{ .compatible = "ingenic,t30-sfc",
-	  .data = SFC_SAMPLE_HALF_CYCLE | SFC_TRAN_MODE_CONF0 },
+	  .data = SFC_SAMPLE_HALF_CYCLE | SFC_TRAN_MODE_CONF0 |
+		  SFC_SMP_DELAY_BY_RATE },
 	{ .compatible = "ingenic,t31-sfc", .data = SFC_SAMPLE_HALF_CYCLE },
 	{ .compatible = "ingenic,t32-sfc" },
 	{ .compatible = "ingenic,t33-sfc" },

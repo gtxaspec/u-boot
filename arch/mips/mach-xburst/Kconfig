@@ -322,6 +322,21 @@ config XBURST_ZRT_UNPACK_WRITEBACK
 	  work only, then writes back and invalidates the whole L1 and L2
 	  before it returns to write-through.
 
+config SPL_XBURST_ZRT_RAMDISK_CHECK
+	bool "Check the lzop block checksums of the ramdisk in the SPL"
+	depends on SPL_XBURST_ZRT
+	help
+	  The ramdisk of a tag has no checksum of its own, and the lzop
+	  unpacker skips the Adler-32 of every block. With this the SPL
+	  loader checks them after unpacking and fails the slot on a
+	  mismatch, so that the flash read fallbacks and the second slot get
+	  their turn. Costs ~20 ms per 4 MB on a T30.
+
+	  Only Adler-32 block checksums are checked, which lzop writes by
+	  default: an archive made with "lzop --crc32", and a JZLZMA
+	  ramdisk, pass unchecked. The zrt command of U-Boot proper does not
+	  check.
+
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"
 	depends on XBURST_ZRT

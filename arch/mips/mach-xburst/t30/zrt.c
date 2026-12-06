@@ -69,4 +69,5 @@ void xburst_zrt_prepare_for_linux(void)
 {
 	t30_pll_start(CPM_CPVPCR, CONFIG_XBURST_ZRT_T30_VPLL);
 	t30_pll_start(CPM_CPEPCR, CONFIG_XBURST_ZRT_T30_EPLL);
+	t30_spl_linux_cached();
 }

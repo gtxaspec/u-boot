@@ -30,6 +30,7 @@
  *     (xburst_flush_cache_all()) and returns to write-through.
  *   - spl_board_prepare_for_boot() flushes and hands U-Boot proper an uncached
  *     K0; its start.S re-inits the caches (mips_cache_reset), so it runs cached.
+ *     A falcon boot hands Linux a write-back K0 (K0 = 3) after the same flush.
  * The flow is otherwise the plain T31/T23 one: fdtdec + the DM scan, the
  * UCLASS_RAM probe records the (already-up) DRAM size, and board_init_r() reads
  * U-Boot proper from SPI-NOR via the DM SFC driver, LZMA-decompresses it and
@@ -178,7 +179,19 @@ gd_t gdata __section(".bss");
  * and the kernel still run cached. Entering U-Boot proper cached hangs (it
  * inherits the SPL's live cache state over the dead L2); the uncached hand-off
  * is the proven-good path.
+ *
+ * A falcon boot hands Linux a cached KSEG0 instead, as the vendor loaders do
+ * (t30_spl_linux_cached()). Linux 3.10 applies cca= only at the end of
+ * setup_arch; entered uncached, it clears its BSS and builds the memory map
+ * at ~5 MB/s, which takes ~200 ms on a T30N.
  */
+static bool t30_linux_cached;
+
+void t30_spl_linux_cached(void)
+{
+	t30_linux_cached = true;
+}
+
 void spl_board_prepare_for_boot(void)
 {
 	unsigned int c0;
@@ -186,7 +199,8 @@ void spl_board_prepare_for_boot(void)
 	flush_cache(0x80000000, 0x00c00000);
 
 	__asm__ __volatile__("mfc0 %0, $16, 0" : "=r" (c0));
-	c0 = (c0 & ~7u) | 2u;		/* K0 = 2 (uncached) */
+	/* K0 = 3 (cachable, write-back) for Linux, 2 (uncached) otherwise */
+	c0 = (c0 & ~7u) | (t30_linux_cached ? 3u : 2u);
 	__asm__ __volatile__("mtc0 %0, $16, 0; ehb" : : "r" (c0));
 }
 

@@ -132,13 +132,52 @@ clocks the sensor and writes its register list. Its command line carries
 
 The T30 has no LZMA engine either: its loader unpacks LZO, gzip and, with
 the generic decoder, LZMA kernels. With CONFIG_SPL_LEGACY_IMAGE_CRC_CHECK
-the loader checks the kernel's data CRC first and takes a kernel that fails
-it for a bad slot. The T30 defconfigs set it, the others do not.
+the loader checks the kernel's header and data CRCs first and takes a kernel
+that fails them for a bad slot. The T30 defconfigs set it, the others do not.
 A tag may name no root filesystem (``rootfs=0@0``) when the kernel mounts
 one from flash; the command line then has no ``rd_start`` and ``rd_size``.
+
 The T30 SPL runs with a write-through cache, which leaves reading and
 unpacking the system CPU bound at about 7 MB/s;
-CONFIG_XBURST_ZRT_UNPACK_WRITEBACK switches to write-back for that work.
+CONFIG_XBURST_ZRT_UNPACK_WRITEBACK switches to write-back while the tag, the
+kernel and the ramdisk are read, checked and unpacked, and ends each such
+window with ``flush_dcache_all()`` and ``invalidate_icache_all()``. The T30
+``flush_cache()`` takes the same whole-cache index operations for large
+ranges (the jump to Linux flushes the kernel image). A falcon boot hands
+Linux a cached KSEG0: on the way to Linux the SPL calls
+``spl_board_prepare_for_linux()``, whose SoC hook marks the Linux boot, then
+``spl_board_prepare_for_boot()``, which flushes the caches and sets K0 to
+write-back instead of the uncached K0 U-Boot proper needs, and
+``jump_to_image_linux()``. Linux 3.10 applies ``cca=`` only at the end of
+setup_arch, and entered uncached it clears its BSS and builds its memory map
+at about 5 MB/s.
+
+A falcon boot never reaches U-Boot proper. The T30 clock driver starts the
+VPLL and the EPLL, which the Linux 3.10 clock tree needs for the image
+sensor clock, when it probes in the SPL, and waits 10 ms at most for each to
+lock. GPIO levels that U-Boot proper would set from ``gpio_default`` in its
+environment go into the board's device tree as ``gpio-hog`` nodes tagged
+``bootph-pre-ram``, which an SPL with CONFIG_SPL_GPIO_HOG sets when the driver
+model starts.
+
+The ramdisk has no checksum of its own; CONFIG_SPL_XBURST_ZRT_RAMDISK_CHECK
+checks the Adler-32 of every lzop block after unpacking (archives made with
+``lzop --crc32`` and JZLZMA ramdisks pass unchecked). The tag has none
+either, unless it carries the TCRC segment described above.
+
+A failed read or check is retried in a safer way through the SPI uclass,
+each step once: SPI NOR that reads on two or four data lines is probed
+again with SPI_RX_DUAL and SPI_RX_QUAD cleared in its platform data, so
+spi-nor picks a read on one line (this needs CONFIG_SPL_DM_DEVICE_REMOVE);
+then the flash's ``max_hz`` is halved from the speed in use, which the
+uclass sets at the next bus claim. Then the second slot is tried.
+Only errors that a different read can fix are retried (a read error or
+timeout, a bad checksum, magic or size); a slot without a kernel or with a
+compression the SPL cannot unpack goes straight on to the second slot.
+
+CONFIG_XBURST_T30_CONSOLE_UART0 sends the TPL and early SPL output to UART0
+(PB19/PB22) instead of UART1, a debug aid for boards whose UART1 is not
+reachable; the DM console stays on UART1.
 
 Device tree
 -----------
@@ -202,22 +241,39 @@ decided:
 
      &pins_sfc_quad { bootph-pre-ram; };
 
+* The SFC driver checks the first read on two or four data lines once: it
+  reads its first 64 bytes again on one line, and when they differ it sends
+  all reads on one line. That finds lines that do not work at all, not
+  marginal timing, which is left to the CRC checks and the read fallbacks.
+* On the T30 the SPL sets the SFC up at the vendor clock before the driver
+  model starts; with the clock driver in the SPL (CONFIG_SPL_CLK), the SFC
+  driver then sets twice ``spi-max-frequency`` as its input clock, the
+  nearest step of the divider. The clock driver divides the MPLL, or the
+  PLL that ``assigned-clock-parents`` gives the SFC clock in the board's
+  device tree. From an input clock of 100 MHz on it samples half a cycle
+  late, as the vendor's kernel does. ``t30-isvp-sfc-quad.dtsi`` asks for
+  quad reads on boards with all six SFC pins wired; their defconfig wants
+  CONFIG_SPL_DM_DEVICE_REMOVE for the retry on one line. The ABUS PPIC90520
+  (``t30n-abus-ppic90520.dts``) reads on four lines at 64.3 MHz: the
+  APLL's 900 MHz / 7 = 128.6 MHz input, the source its boot ROM leaves.
+
 Building
 --------
 
 These defconfigs build Zeratul images:
 
-=======================  ==========  ==========
-Defconfig                Boot flash  Tag offset
-=======================  ==========  ==========
-``isvp_t31l_zrt``        SPI NOR     0x80000
-``isvp_t31x_zrt``        SPI NOR     0x80000
-``isvp_t23zn_zrt``       SPI NOR     0x80000
-``isvp_t30n_zrt``        SPI NOR     0x40000
-``isvp_t30n_zrt320``     SPI NOR     0x40000
-``isvp_t31x_zrt_nand``   SPI NAND    0x100000
-``isvp_t23zn_zrt_nand``  SPI NAND    0x100000
-=======================  ==========  ==========
+=========================  ==========  ==========
+Defconfig                  Boot flash  Tag offset
+=========================  ==========  ==========
+``isvp_t31l_zrt``          SPI NOR     0x80000
+``isvp_t31x_zrt``          SPI NOR     0x80000
+``isvp_t23zn_zrt``         SPI NOR     0x80000
+``isvp_t30n_zrt``          SPI NOR     0x40000
+``isvp_t30n_zrt320``       SPI NOR     0x40000
+``isvp_t30n_abus_zrt320``  SPI NOR     0x40000
+``isvp_t31x_zrt_nand``     SPI NAND    0x100000
+``isvp_t23zn_zrt_nand``    SPI NAND    0x100000
+=========================  ==========  ==========
 
 The tag offset is CONFIG_XBURST_ZRT_TAG_OFFSET.
 
@@ -255,6 +311,12 @@ Offset      Size    Content
 
 The fast start's SPL does not fit the 192 KiB boot partition with U-Boot.
 
+``isvp_t30n_abus_zrt320`` builds the ABUS PPIC90520 from its own device tree
+in the same layout, which its Thingino firmware uses, but without the fast
+start: its tags have no sensor segment, and its IMX307 is on MIPI CSI. Its
+flash reads on four lines at 64.3 MHz, and GPIO hogs set its IR-cut and LED
+pins in the SPL.
+
 On SPI NAND the loader has the first megabyte and the tag follows it, where
 vendor firmware has it too. The U-Boot environment is a UBI volume. Everything
 is read with bad blocks skipped: a block that carries a bad-block marker is
@@ -264,3 +326,13 @@ written the same way.
 The kernel and root filesystem go wherever the tag's BTIF segment says. The
 SPL of these builds is linked high in RAM (CONFIG_SPL_TEXT_BASE), clear of the
 kernel's load address and of the unpacked root filesystem.
+
+Mainline outlook
+----------------
+
+The tag, its loader and its checks are there to boot vendor and Thingino
+firmware in their own layout. A board free to choose its layout gets the
+same falcon boot from mainline code: a FIT image with the kernel, the
+ramdisk and their hashes, loaded by the SPL with CONFIG_SPL_OS_BOOT
+(:doc:`../../develop/falcon`), and the flash speed and bus width from the
+device tree as above.

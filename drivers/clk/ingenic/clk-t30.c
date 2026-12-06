@@ -111,6 +111,7 @@ static const struct t30_clk_desc t30_clks[T30_CLK_COUNT] = {
 
 struct t30_cgu_priv {
 	void __iomem *base;
+	u64 parent_set;	/* leaves whose parent was set: rate changes keep it */
 };
 
 static u32 cpm_r(struct t30_cgu_priv *p, u32 off)
@@ -254,12 +255,17 @@ static ulong t30_clk_set_rate(struct clk *clk, ulong rate)
 	if (!d->cdr || !rate)
 		return -ENOSYS;
 
+	/*
+	 * A leaf takes the MPLL, unless it keeps its source anyway or was
+	 * given a parent (assigned-clock-parents), which it then keeps.
+	 */
 	src = CDR_SRC_MPLL;
-	if (d->keep_src)
+	if (d->keep_src || p->parent_set & BIT_ULL(clk->id))
 		src = (cpm_r(p, d->cdr) & CDR_SRC_MASK) >> CDR_SRC_SHIFT;
 	parent = t30_src_rate(p, src);
 
-	if (d->exact && (!parent || parent % rate)) {
+	if (d->exact && !(p->parent_set & BIT_ULL(clk->id)) &&
+	    (!parent || parent % rate)) {
 		/* Retarget the mux to a locked PLL that divides exactly. */
 		static const u8 alt[] = { CDR_SRC_VPLL, CDR_SRC_SCLKA };
 		int i;
@@ -326,6 +332,7 @@ static int t30_clk_set_parent(struct clk *clk, struct clk *parent)
 	/* Keep the current divider; the consumer re-rates afterwards. */
 	div = (cpm_r(p, d->cdr) & CDR_DIV_MASK) + 1;
 	t30_cdr_program(p, d, src, div);
+	p->parent_set |= BIT_ULL(clk->id);
 
 	return 0;
 }

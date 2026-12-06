@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * ABUS PPIC90520: the flash image and the SPL's devices are those of the
+ * ISVP-T30 boards. The Zeratul loader ends where the tag or the environment
+ * begins.
+ */
+
+#include "t30-isvp-uboot-common.dtsi"
+
+#ifdef CONFIG_XBURST_ZRT
+#if CONFIG_ENV_OFFSET < CONFIG_XBURST_ZRT_TAG_OFFSET
+#define ABUS_LOADER_SIZE	CONFIG_ENV_OFFSET
+#else
+#define ABUS_LOADER_SIZE	CONFIG_XBURST_ZRT_TAG_OFFSET
+#endif
+
+&binman {
+	flash {
+		size = <ABUS_LOADER_SIZE>;
+	};
+};
+#endif
+
+/* The SPL sets the boot levels; a falcon boot never reaches U-Boot */
+&gpc {
+	ir-cut-a-hog { bootph-pre-ram; };
+	ir-cut-b-hog { bootph-pre-ram; };
+	led-hog { bootph-pre-ram; };
+};
+
+#ifdef CONFIG_XBURST_ZRT_FAST_START
+/*
+ * The IMX307 is on MIPI CSI: only its master clock is muxed, and its power
+ * and reset are left to the tag (PA18, the reset of the vendor's IMX307
+ * driver, has not been checked on this board). The light sensor is on SADC
+ * channel 0.
+ */
+/ {
+	aliases {
+		i2c0 = &i2c0;
+	};
+};
+
+&zeratul {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_cim_mclk>;
+	io-channels = <&adc 0>;
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&i2c0 {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&adc {
+	status = "okay";
+	bootph-pre-ram;
+};
+
+&pins_cim_mclk { bootph-pre-ram; };
+&pins_i2c0 { bootph-pre-ram; };
+#endif

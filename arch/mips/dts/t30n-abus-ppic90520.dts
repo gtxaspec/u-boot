@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * ABUS PPIC90520: battery camera with an Ingenic T30N (64 MB DDR2), a
+ * 16 MiB W25Q128JV SPI NOR flash wired for quad reads, an IMX307 image
+ * sensor on MIPI CSI and an XR871 Wi-Fi MCU on SSI0 (PC11, PC12, PC15,
+ * PC16, with a handshake line on PC13).
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include "t30.dtsi"
+
+/ {
+	compatible = "abus,ppic90520", "ingenic,t30";
+	model = "ABUS PPIC90520";
+
+	aliases {
+		serial1 = &uart1;
+	};
+
+	chosen {
+		stdout-path = "serial1:115200n8";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x04000000>;
+	};
+};
+
+&ddr {
+	/* T30N: DDR2 64 MB, CPU 864 / DDR 500 MHz, as the ISVP-T30N */
+	ingenic,sdram-params = <
+		0x04a04840 0x07c08820 0x9a073310	/* APLL900 MPLL1000 CPCCR */
+		0 0					/* ddr_cdr (MPLL/2); DDR2 */
+		13 10 0 1 0 0				/* row col bank8 cs0 cs1 dw32 */
+		0x04000000				/* 64 MB */
+		0x0a288a40 0x0000d91e			/* DDRC_CFG DDRC_CTRL */
+		0x000020fc 0x00002400 0x00f20001	/* MMAP0 MMAP1 REFCNT */
+		0x040e0806 0x02170707 0x2007051e	/* TIMING1..3 */
+		0x1a240031 0xff060405 0x32170505	/* TIMING4..6 */
+		0x00000e73				/* MR0 */
+	>;
+};
+
+&uart1 {
+	status = "okay";
+};
+
+/*
+ * The SFC's input clock is the APLL's, as the boot ROM leaves it and the
+ * camera has always run it, divided by 7: 900 MHz / 7 = 128.6 MHz, so
+ * 64.3 MHz on the flash's clock line.
+ */
+&sfc {
+	assigned-clocks = <&cgu T30_CLK_SFC>;
+	assigned-clock-parents = <&cgu T30_CLK_APLL>;
+	spi-max-frequency = <64285715>;
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <64285715>;
+		spi-rx-bus-width = <4>;
+		spi-tx-bus-width = <1>;
+	};
+};
+
+/*
+ * Boot levels of the IR-cut filter's H-bridge (PC8, PC9) and of the LED on
+ * PC25, as the camera's gpio_default sets them ("72O 73O 89O"). The XR871's
+ * pins, PC15 its chip select above all, are left alone.
+ */
+&gpc {
+	ir-cut-a-hog {
+		gpio-hog;
+		gpios = <8 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "ir-cut-a";
+	};
+
+	ir-cut-b-hog {
+		gpio-hog;
+		gpios = <9 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "ir-cut-b";
+	};
+
+	led-hog {
+		gpio-hog;
+		gpios = <25 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "led";
+	};
+};

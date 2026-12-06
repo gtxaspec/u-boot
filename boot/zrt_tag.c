@@ -7,6 +7,7 @@
 #include <log.h>
 #include <vsprintf.h>
 #include <zrt_tag.h>
+#include <u-boot/crc.h>
 #include <asm/unaligned.h>
 #include <linux/kernel.h>
 #include <linux/sizes.h>
@@ -72,6 +73,33 @@ static int zrt_extent(const char *info, const char *key, struct zrt_image *img)
 	return 0;
 }
 
+/*
+ * The CRC-32 of the first TCRC segment, over the segment area with every
+ * TCRC segment left out, so that a backup copy of it may be there too.
+ * Return: 0 when it matches or there is none, else -EBADMSG
+ */
+static int zrt_check_crc(const void *buf, u32 area)
+{
+	u32 crc = 0, want = 0, offs;
+	bool found = false;
+
+	for (offs = 0; offs < area; offs += ZRT_TAG_SEGMENT) {
+		if (offs && get_unaligned_le32(buf + offs) == ZRT_SEG_CRC) {
+			if (!found)
+				want = get_unaligned_le32(buf + offs + 4);
+			found = true;
+			continue;
+		}
+		crc = crc32(crc, buf + offs, ZRT_TAG_SEGMENT);
+	}
+	if (found && crc != want) {
+		log_debug("zrt: tag CRC %08x, expected %08x\n", crc, want);
+		return -EBADMSG;
+	}
+
+	return 0;
+}
+
 int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag)
 {
 	char *info, *seg;
@@ -97,6 +125,11 @@ int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag)
 	if (!tag->area) {
 		log_debug("zrt: no tag end marker\n");
 		return -EINVAL;
+	}
+	if (CONFIG_IS_ENABLED(ZRT_TAG_CRC)) {
+		ret = zrt_check_crc(buf, tag->area);
+		if (ret)
+			return ret;
 	}
 
 	tag->cmdline = zrt_segment(buf, tag->area, ZRT_SEG_CMDLINE, &backup);

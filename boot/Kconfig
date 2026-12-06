@@ -20,6 +20,26 @@ config SPL_ZRT_TAG
 	  Enables the Zeratul tag parser in SPL, for boards that boot the
 	  tag's system from there.
 
+config ZRT_TAG_CRC
+	bool "Check the CRC segment of a Zeratul tag"
+	depends on ZRT_TAG
+	help
+	  A tag may carry a CRC-32 of its segment area in a TCRC segment,
+	  which vendor tags do not have (see doc/board/ingenic/zeratul.rst).
+	  With this the parser checks it when it is there and fails the tag
+	  with -EBADMSG on a mismatch; a tag without one is taken as before.
+	  The check covers the 64, 80 or 96 KiB of the segment area, not
+	  what follows it.
+
+config SPL_ZRT_TAG_CRC
+	bool "Check the CRC segment of a Zeratul tag in SPL"
+	depends on SPL_ZRT_TAG
+	select SPL_CRC32
+	help
+	  The same check in the SPL parser. A loader that boots the tag's
+	  system from SPL takes a mismatch for a bad read and reads the tag
+	  again in a safer way, where the flash driver has one.
+
 config ANDROID_BOOT_IMAGE
 	bool "Android Boot Images"
 	default y if FASTBOOT

@@ -30,6 +30,8 @@
 #define ZRT_SEG_AE_TABLE	0x42415441	/* "ATAB" */
 #define ZRT_SEG_AE_TABLE1	0x31415441	/* "ATA1" */
 #define ZRT_SEG_AE_TABLE2	0x32415441	/* "ATA2" */
+/* Not from the vendor: CRC-32 of the segment area, TCRC segments left out */
+#define ZRT_SEG_CRC		0x43524354	/* "TCRC" */
 
 #define ZRT_MAX_SENSORS		3
 
@@ -91,7 +93,8 @@ struct zrt_tag {
  * @len: bytes available at @buf
  * @tag: result; its pointers point into @buf
  * Return: 0, -EINVAL on a bad tag, -ENOENT when a needed segment or key is
- *	missing from both copies
+ *	missing from both copies, -EBADMSG when the tag has a CRC segment
+ *	that does not match (with CONFIG_ZRT_TAG_CRC)
  */
 int zrt_tag_parse(void *buf, size_t len, struct zrt_tag *tag);
 

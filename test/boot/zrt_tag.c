@@ -209,3 +209,38 @@ static int zrt_tag_bad(struct unit_test_state *uts)
 	return 0;
 }
 BOOTSTD_TEST(zrt_tag_bad, 0);
+
+/* A CRC segment, with a backup copy, and a tag that does not match it */
+static int zrt_tag_crc(struct unit_test_state *uts)
+{
+	/* zlib.crc32() of make_tag(SZ_64K) without the slots 0x5000, 0xd000 */
+	const u32 crc = 0x45b8aa62;
+	struct zrt_tag tag;
+	void *buf;
+
+	if (!IS_ENABLED(CONFIG_ZRT_TAG_CRC))
+		return -EAGAIN;
+
+	buf = make_tag(SZ_64K);
+	ut_assertnonnull(buf);
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+
+	put_unaligned_le32(ZRT_SEG_CRC, buf + 0x5000);
+	put_unaligned_le32(crc, buf + 0x5004);
+	put_unaligned_le32(ZRT_SEG_CRC, buf + 0xd000);
+	put_unaligned_le32(crc, buf + 0xd004);
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	free(buf);
+
+	/* A bit flipped in an erased slot */
+	buf = make_tag(SZ_64K);
+	ut_assertnonnull(buf);
+	put_unaligned_le32(ZRT_SEG_CRC, buf + 0x5000);
+	put_unaligned_le32(crc, buf + 0x5004);
+	*(u8 *)(buf + 0x7123) ^= 0x10;
+	ut_asserteq(-EBADMSG, zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_crc, 0);

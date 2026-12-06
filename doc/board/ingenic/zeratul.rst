@@ -34,6 +34,42 @@ ATAB    light sensor threshold, IR-cut and LED pins, start exposure tables
 The firmware for the RISC-V core and the sensor's image-tuning data follow the
 segment area.
 
+Tag CRC
+~~~~~~~
+
+Vendor tags carry no checksum of their own. A tag may add one in a segment
+of its own, which vendor loaders pass over like any segment they do not
+know:
+
+=========  ======  ==========================================================
+Offset     Size    Content
+=========  ======  ==========================================================
+0          4       magic ``TCRC`` (0x43524354, little-endian like the others)
+4          4       CRC-32, little-endian
+8          4088    padding (0xff)
+=========  ======  ==========================================================
+
+The CRC-32 is that of zlib's ``crc32()`` and U-Boot's ``crc32()``: over the
+whole segment area (64, 80 or 96 KiB, from the head to the end marker), 4 KiB
+segment by segment, leaving out every segment that starts with ``TCRC``. A
+copy of the segment may therefore sit in the backup half as well. The first
+one, in the order of the area, holds the CRC that counts. In Python::
+
+    crc = 0
+    for offs in range(0, area, 4096):
+        seg = tag[offs:offs + 4096]
+        if offs and seg[:4] == b"TCRC":
+            continue
+        crc = zlib.crc32(seg, crc)
+
+With CONFIG_ZRT_TAG_CRC (CONFIG_SPL_ZRT_TAG_CRC in SPL) the parser checks it
+and fails the tag with -EBADMSG on a mismatch; a tag without the segment is
+taken as before. A tag tool that writes the segment has to write it again
+whenever it changes the tag. The check covers the segment area only, not the
+firmware and the settings after it. It costs one CRC-32 over 60 KiB (one
+sensor) per read of the tag; the SPL loader reads the tag again in a safer
+way when it fails, and boots U-Boot when it keeps failing.
+
 The kernel is a legacy uImage. The root filesystem is a compressed cpio
 archive that the loader unpacks and passes to the kernel as ``rd_start`` and
 ``rd_size``. T31 systems compress both with LZO, T30 systems the root

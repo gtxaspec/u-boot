@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * T30 Zeratul falcon boot in the Thingino flash layout: TPL at 0, the larger
+ * SPL at 0x8000 and a slim fallback U-Boot at 0x18000, all within the 192 KiB
+ * boot partition. The environment stays at 0x30000 and the tag goes to the
+ * 64 KiB partition at 0x40000.
+ */
+
+/ {
+	binman {
+		flash {
+			size = <0x30000>;
+
+			u-boot {
+				offset = <0x18000>;
+			};
+		};
+	};
+};
+

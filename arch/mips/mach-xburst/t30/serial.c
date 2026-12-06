@@ -36,21 +36,26 @@
 #define SIRCR_TSIRE	BIT(0)	/* 1: TX in IrDA mode */
 #define SIRCR_RSIRE	BIT(1)	/* 1: RX in IrDA mode */
 
-#define T30_UART1_CLK	24000000	/* EXTAL feeds the baud generator */
-#define T30_UART1_BAUD	115200
+#define T30_UART_CLK	24000000	/* EXTAL feeds the baud generator */
+#define T30_UART_BAUD	115200
+
+/* UART1: PB23 TX + PB24 RX; UART0: PB19 RX + PB22 TX; both function 0 */
+#define CON_UART0	IS_ENABLED(CONFIG_XBURST_T30_CONSOLE_UART0)
+#define CON_BASE	(CON_UART0 ? UART0_BASE : UART1_BASE)
+#define CON_PINS	(CON_UART0 ? BIT(19) | BIT(22) : BIT(23) | BIT(24))
 
 static void u_wb(u8 v, unsigned int off)
 {
-	writeb(v, (void __iomem *)(UART1_BASE + off));
+	writeb(v, (void __iomem *)(CON_BASE + off));
 }
 
 static u8 u_rb(unsigned int off)
 {
-	return readb((void __iomem *)(UART1_BASE + off));
+	return readb((void __iomem *)(CON_BASE + off));
 }
 
 /*
- * Mux UART1 (PB23 TX, PB24 RX) to device function 0. GPIO port
+ * Mux the console UART pins to device function 0. GPIO port
  * stride is 0x1000, so port B is at GPIO_BASE + 0x1000. Vendor
  * gpio_set_func() FUNC_0: clear INT, MASK, PAT1, PAT0 and disable
  * pulls; without it the pads are not routed (silent on silicon).
@@ -60,25 +65,24 @@ static u8 u_rb(unsigned int off)
 #define G_PXMSKC	0x28
 #define G_PXPAT1C	0x38
 #define G_PXPAT0C	0x48
-#define UART1_PINS	(0x3u << 23)	/* PB23 + PB24 */
 
-static void t30_uart1_pinmux(void)
+static void t30_con_pinmux(void)
 {
 	void __iomem *b = (void __iomem *)GPIO_PORTB_BASE;
 
-	writel(UART1_PINS, b + G_PXINTC);
-	writel(UART1_PINS, b + G_PXMSKC);
-	writel(UART1_PINS, b + G_PXPAT1C);
-	writel(UART1_PINS, b + G_PXPAT0C);
-	xburst_gpio_pull_off_field(b, UART1_PINS);
+	writel(CON_PINS, b + G_PXINTC);
+	writel(CON_PINS, b + G_PXMSKC);
+	writel(CON_PINS, b + G_PXPAT1C);
+	writel(CON_PINS, b + G_PXPAT0C);
+	xburst_gpio_pull_off_field(b, CON_PINS);
 }
 
 void t30_spl_serial_init(void)
 {
-	unsigned int div = T30_UART1_CLK / 16 / T30_UART1_BAUD;
+	unsigned int div = T30_UART_CLK / 16 / T30_UART_BAUD;
 	u8 lcr;
 
-	t30_uart1_pinmux();
+	t30_con_pinmux();
 
 	u_wb(0, U_IER_DLH);				/* disable interrupts */
 	u_wb((u8)~FCR_UUE, U_FCR);			/* disable UART unit */

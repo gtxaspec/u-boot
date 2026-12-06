@@ -70,6 +70,71 @@ static int zrt_load_jz_rootfs(const struct zrt_image *img, size_t *packed,
 	return xburst_lzma_decompress(hdr, *packed, dst, unpacked);
 }
 
+#define LZOP_F_ADLER32_D	0x00000001
+#define LZOP_F_H_FILTER		0x00000800
+
+/* a local copy: lib/zlib/adler32.c comes only with the gzip code */
+static u32 zrt_adler32(const u8 *p, size_t n)
+{
+	u32 a = 1, b = 0;
+	size_t k;
+
+	while (n) {
+		k = min_t(size_t, n, 5552);	/* no overflow before the modulo */
+		n -= k;
+		while (k--) {
+			a += *p++;
+			b += a;
+		}
+		a %= 65521;
+		b %= 65521;
+	}
+	return (b << 16) | a;
+}
+
+/*
+ * The lzop block checksums of the unpacked ramdisk (Adler-32 of every
+ * block, F_ADLER32_D, which lzop writes by default). lzop_decompress()
+ * skips them. The header walk is the one of lzop_decompress(). An archive
+ * without F_ADLER32_D (lzop --crc32) passes unchecked.
+ */
+static int zrt_lzop_check(const u8 *src, size_t len, const u8 *dst)
+{
+	const u8 *end = src + len;
+	u32 dlen, slen, flags;
+	u16 version;
+
+	src += 9;			/* magic */
+	version = get_unaligned_be16(src);
+	src += 7;			/* version, library version, need, method */
+	if (version >= 0x0940)
+		src++;			/* level */
+	flags = get_unaligned_be32(src);
+	if (flags & LZOP_F_H_FILTER)
+		src += 4;
+	src += 12;			/* flags, mode, mtime_low */
+	if (version >= 0x0940)
+		src += 4;		/* mtime_high */
+	src += *src + 1 + 4;		/* name, header checksum */
+	if (!(flags & LZOP_F_ADLER32_D))
+		return 0;
+
+	/* the end marker is one zero word, which may end the archive */
+	while (src + 4 <= end) {
+		dlen = get_unaligned_be32(src);
+		if (!dlen)
+			return 0;
+		if (src + 12 > end)
+			break;
+		slen = get_unaligned_be32(src + 4);
+		if (zrt_adler32(dst, dlen) != get_unaligned_be32(src + 8))
+			return -EBADMSG;
+		src += 12 + slen;
+		dst += dlen;
+	}
+	return -EBADMSG;
+}
+
 int zrt_load_rootfs(const struct zrt_image *img, size_t *packed,
 		    size_t *unpacked)
 {
@@ -106,6 +171,9 @@ int zrt_load_rootfs(const struct zrt_image *img, size_t *packed,
 		    CONFIG_XBURST_ZRT_RAMDISK_ADDR;
 	ret = lzop_decompress(src, len, dst, unpacked);
 	if (ret)
+		return -EIO;
+	if (CONFIG_IS_ENABLED(XBURST_ZRT_RAMDISK_CHECK) &&
+	    zrt_lzop_check(src, len, dst))
 		return -EIO;
 	*packed = len;
 
@@ -150,12 +218,21 @@ char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 	if (!args)
 		return NULL;
 
-	len = sprintf(args, "%s %s lzo_size=%u rd_start=0x%x rd_size=0x%x%s",
-		      tag->cmdline, tag->env, (uint)packed,
-		      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,
-		      slot ? " os2_flag=1" : "");
-	/* The kernel's ISP driver takes silence as "the fast start ran" */
-	if (tag->backup || tag->riscv_fw || tag->sensor_setting_fw)
+	if (!unpacked)
+		len = sprintf(args, "%s %s%s", tag->cmdline, tag->env,
+			      slot ? " os2_flag=1" : "");
+	else
+		len = sprintf(args,
+			      "%s %s lzo_size=%u rd_start=0x%x rd_size=0x%x%s",
+			      tag->cmdline, tag->env, (uint)packed,
+			      CONFIG_XBURST_ZRT_RAMDISK_ADDR, (uint)unpacked,
+			      slot ? " os2_flag=1" : "");
+	/*
+	 * The kernel's ISP driver takes silence as "the fast start ran". The
+	 * T30 has no fast start and no use for them: leave them out there.
+	 */
+	if (!IS_ENABLED(CONFIG_SOC_T30) &&
+	    (tag->backup || tag->riscv_fw || tag->sensor_setting_fw))
 		len += sprintf(args + len,
 			       " tagbk=%u riscv_fw=%d sensor_setting_fw=%d",
 			       tag->backup, tag->riscv_fw,

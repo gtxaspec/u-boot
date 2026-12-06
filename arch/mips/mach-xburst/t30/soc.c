@@ -22,8 +22,15 @@
  *   - before the heavy board_init_r working set, t30_l2_wash() evicts the stale
  *     L2: drop L1 (no writeback needed - write-through left nothing dirty), then
  *     stream ~4 MB of clean DRAM through L1+L2 so every set/way is refilled.
+ *     From then on the L2 is an ordinary cache: dirty lines in it are fine,
+ *     and the index operations of flush_cache() (t30/cache.c) write it back.
+ *   - the Zeratul falcon loader (XBURST_ZRT_UNPACK_WRITEBACK) relies on that:
+ *     it reads the tag and loads and unpacks the kernel and the ramdisk with
+ *     K0 write-back, then writes back and invalidates L1 and L2 whole
+ *     (xburst_flush_cache_all()) and returns to write-through.
  *   - spl_board_prepare_for_boot() flushes and hands U-Boot proper an uncached
  *     K0; its start.S re-inits the caches (mips_cache_reset), so it runs cached.
+ *     A falcon boot hands Linux a write-back K0 (K0 = 3) after the same flush.
  * The flow is otherwise the plain T31/T23 one: fdtdec + the DM scan, the
  * UCLASS_RAM probe records the (already-up) DRAM size, and board_init_r() reads
  * U-Boot proper from SPI-NOR via the DM SFC driver, LZMA-decompresses it and
@@ -123,7 +130,8 @@ static int dram_verify(u32 size)
 
 /*
  * Evict the gen-1 ROM's stale, un-init'd L2 before the heavy board_init_r
- * working set. XBurst1 has no L2 invalidate/disable op, but the L2 is an
+ * working set. XBurst1 has no L2 invalidate/disable op (and an index
+ * write-back would write the stale lines to DRAM), but the L2 is an
  * ordinary set-associative cache, so evict the stale lines the ordinary way:
  *   1. drop L1 with Index-Store-Tag (no writeback - the SPL runs write-through,
  *      so nothing is dirty);
@@ -171,7 +179,19 @@ gd_t gdata __section(".bss");
  * and the kernel still run cached. Entering U-Boot proper cached hangs (it
  * inherits the SPL's live cache state over the dead L2); the uncached hand-off
  * is the proven-good path.
+ *
+ * A falcon boot hands Linux a cached KSEG0 instead, as the vendor loaders do
+ * (t30_spl_linux_cached()). Linux 3.10 applies cca= only at the end of
+ * setup_arch; entered uncached, it clears its BSS and builds the memory map
+ * at ~5 MB/s, which takes ~200 ms on a T30N.
  */
+static bool t30_linux_cached;
+
+void t30_spl_linux_cached(void)
+{
+	t30_linux_cached = true;
+}
+
 void spl_board_prepare_for_boot(void)
 {
 	unsigned int c0;
@@ -179,7 +199,8 @@ void spl_board_prepare_for_boot(void)
 	flush_cache(0x80000000, 0x00c00000);
 
 	__asm__ __volatile__("mfc0 %0, $16, 0" : "=r" (c0));
-	c0 = (c0 & ~7u) | 2u;		/* K0 = 2 (uncached) */
+	/* K0 = 3 (cachable, write-back) for Linux, 2 (uncached) otherwise */
+	c0 = (c0 & ~7u) | (t30_linux_cached ? 3u : 2u);
 	__asm__ __volatile__("mtc0 %0, $16, 0; ehb" : : "r" (c0));
 }
 
@@ -206,6 +227,12 @@ void board_init_f(ulong dummy)
 	 * produces output.
 	 */
 	clk_ungate_uart(T30_CONSOLE_UART);
+	/*
+	 * UART0 debug console: the DM console stays on UART1, which needs
+	 * its clock too or its first putc waits forever.
+	 */
+	if (T30_CONSOLE_UART != 1)
+		clk_ungate_uart(1);
 	t30_spl_serial_init();
 
 	memset(__bss_start, 0, (size_t)__bss_end - (size_t)__bss_start);

@@ -48,8 +48,11 @@
 #define UART_BASE	UART0_BASE
 #define UART_STEP	0x1000
 
-/* Console UART index (UART1, PB23 TX / PB24 RX - same as T31/T23) */
-#define T30_CONSOLE_UART	1
+/*
+ * Console UART index of the TPL and the early SPL output (UART1, PB23 TX /
+ * PB24 RX - same as T31/T23; UART0 with XBURST_T30_CONSOLE_UART0)
+ */
+#define T30_CONSOLE_UART	(IS_ENABLED(CONFIG_XBURST_T30_CONSOLE_UART0) ? 0 : 1)
 
 /* CPM (Clock, Reset, Power Controller) register offsets */
 #define CPM_CPCCR	0x00
@@ -67,6 +70,7 @@
 #define CPM_MSC0CDR	0x68	/* MSC0 clock divider (also MSC src sel) */
 #define CPM_MSC1CDR	0xa4	/* MSC1 clock divider */
 #define CPM_CPCSR	0xd4
+#define CPM_CPEPCR	0x58	/* EPLL */
 #define CPM_CPVPCR	0xe0	/* VPLL (present and used on T30) */
 
 /*
@@ -123,20 +127,20 @@
 #define PLL_PLLEN	BIT(0)
 #define PLL_PLLON	BIT(3)	/* PLL stable/lock status */
 
-/* GPIO port register offsets, port stride 0x100 (PA..PD) */
-#define GPIO_PXPIN(n)	(0x00 + (n) * 0x100)
-#define GPIO_PXINT(n)	(0x10 + (n) * 0x100)
-#define GPIO_PXINTS(n)	(0x14 + (n) * 0x100)
-#define GPIO_PXINTC(n)	(0x18 + (n) * 0x100)
-#define GPIO_PXMSK(n)	(0x20 + (n) * 0x100)
-#define GPIO_PXMSKS(n)	(0x24 + (n) * 0x100)
-#define GPIO_PXMSKC(n)	(0x28 + (n) * 0x100)
-#define GPIO_PXPAT1(n)	(0x30 + (n) * 0x100)
-#define GPIO_PXPAT1S(n)	(0x34 + (n) * 0x100)
-#define GPIO_PXPAT1C(n)	(0x38 + (n) * 0x100)
-#define GPIO_PXPAT0(n)	(0x40 + (n) * 0x100)
-#define GPIO_PXPAT0S(n)	(0x44 + (n) * 0x100)
-#define GPIO_PXPAT0C(n)	(0x48 + (n) * 0x100)
+/* GPIO port register offsets, port stride 0x1000 (PA..PD) */
+#define GPIO_PXPIN(n)	(0x00 + (n) * 0x1000)
+#define GPIO_PXINT(n)	(0x10 + (n) * 0x1000)
+#define GPIO_PXINTS(n)	(0x14 + (n) * 0x1000)
+#define GPIO_PXINTC(n)	(0x18 + (n) * 0x1000)
+#define GPIO_PXMSK(n)	(0x20 + (n) * 0x1000)
+#define GPIO_PXMSKS(n)	(0x24 + (n) * 0x1000)
+#define GPIO_PXMSKC(n)	(0x28 + (n) * 0x1000)
+#define GPIO_PXPAT1(n)	(0x30 + (n) * 0x1000)
+#define GPIO_PXPAT1S(n)	(0x34 + (n) * 0x1000)
+#define GPIO_PXPAT1C(n)	(0x38 + (n) * 0x1000)
+#define GPIO_PXPAT0(n)	(0x40 + (n) * 0x1000)
+#define GPIO_PXPAT0S(n)	(0x44 + (n) * 0x1000)
+#define GPIO_PXPAT0C(n)	(0x48 + (n) * 0x1000)
 
 /*
  * SPL/TPL bring-up helpers, defined across t30/{pll,serial,sfc}.c and shared by
@@ -147,10 +151,17 @@
  */
 void clk_ungate_uart(unsigned int idx);
 void pll_init_params(u32 apll, u32 mpll, u32 cpccr);
+int t30_pll_start(unsigned int reg, u32 mnod);
+void t30_spl_linux_cached(void);
+void xburst_flush_cache_all(void);
 void t30_spl_serial_init(void);
 void t30_spl_putc(char c);
 void t30_spl_puts(const char *s);
+/* vendor SSI/SFC input clock (35 MHz on the flash line) */
+#define T30_SSI_RATE_VENDOR	70000000U
 void t30_spl_sfc_clk_init(void);
+void t30_tpl_sfc_clk_init(void);
+void t30_spl_sfc_slow(void);
 void t30_spl_nor_read(unsigned int nor_off, unsigned int *dst,
 		      unsigned int bytes);
 

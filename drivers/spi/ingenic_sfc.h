@@ -47,6 +47,8 @@
 
 /* SFC_TRAN_CONF0 */
 #define TRAN_CONF0_FMAT			BIT(23)
+/* first generation (T30): transfer mode, there is no TRAN_CONF1 */
+#define TRAN_CONF0_TRAN_MODE		GENMASK(31, 29)
 
 /* SFC_TRAN_CONF1 */
 #define TRAN_CONF1_TRAN_MODE_OFFSET	4

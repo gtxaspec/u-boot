@@ -39,11 +39,24 @@
 #define SSI_CGU_STOP	26
 
 /*
- * SSI/SFC clock target (vendor sfc_init(): clk_set_rate(SSI, 70M)).
- * Every T30 SKU runs MPLL 1000 MHz.
+ * SSI/SFC clock: the vendor rate is 70 MHz (sfc_init(): clk_set_rate(SSI,
+ * 70M)); the SPL may run faster, see XBURST_T30_SSI_RATE. Every T30 SKU
+ * runs MPLL 1000 MHz.
  */
-#define T30_MPLL_RATE	1000000000U
-#define T30_SSI_RATE	70000000U
+#define T30_MPLL_RATE		1000000000U
+#define T30_SSI_RATE		((unsigned int)CONFIG_XBURST_T30_SSI_RATE)
+
+/*
+ * Above ~100 MHz input the SFC samples too early: the vendor kernel then
+ * sets a half-cycle sample delay (DEV_CONF[17:16] = 1). On a T30N an input
+ * clock of 200 MHz / 5 without it reads corrupt data. sfc_setup() sets it
+ * from that rate on. In the SPL the DM driver sets it again when it probes
+ * ("ingenic,t30-sfc"), whatever the rate, so the SPL reads with the delay
+ * at every rate; only the polled TPL read at the vendor rate goes without.
+ */
+#define T30_SSI_RATE_SMP_DELAY	100000000U
+#define DEV_CONF_SMP_DELAY_HALF	BIT(16)
+#define DEV_CONF_SMP_DELAY_MSK	GENMASK(17, 16)
 
 static u32 cpm_readl(unsigned int off)
 {
@@ -70,10 +83,9 @@ static void jz_sfc_writel(unsigned int value, unsigned int offset)
  * and not DDR, so cdr = (pll_rate/rate - 1) & 0xff, with pll_rate
  * rounded to a multiple of rate exactly as the vendor does.
  */
-static void ssi_clk_set_rate(void)
+static void ssi_clk_set_rate(unsigned int rate)
 {
 	unsigned int pll_rate = T30_MPLL_RATE;
-	unsigned int rate = T30_SSI_RATE;
 	unsigned int cdr;
 	u32 regval;
 
@@ -93,6 +105,21 @@ static void ssi_clk_set_rate(void)
 		;
 }
 
+static void sfc_setup(unsigned int rate)
+{
+	u32 dev_conf = CEDL | HOLDDL | WPDL;
+
+	ssi_clk_set_rate(rate);
+
+	jz_sfc_writel(THRESHOLD << THRESHOLD_OFFSET, SFC_GLB);
+	if (rate >= T30_SSI_RATE_SMP_DELAY)
+		dev_conf |= DEV_CONF_SMP_DELAY_HALF;
+	jz_sfc_writel(dev_conf, SFC_DEV_CONF);
+
+	/* low power consumption */
+	jz_sfc_writel(0, SFC_CGE);
+}
+
 /*
  * Bring up the SFC clock + controller for the DM SPI driver. Called
  * from board_init_f before board_init_r runs the SPL_SPI load (NOR
@@ -102,13 +129,29 @@ static void ssi_clk_set_rate(void)
  */
 void t30_spl_sfc_clk_init(void)
 {
-	ssi_clk_set_rate();
+	sfc_setup(T30_SSI_RATE);
+}
 
-	jz_sfc_writel(THRESHOLD << THRESHOLD_OFFSET, SFC_GLB);
-	jz_sfc_writel(CEDL | HOLDDL | WPDL, SFC_DEV_CONF);
+/*
+ * Back to the vendor rate without the sample delay, after a read error at
+ * a faster XBURST_T30_SSI_RATE (timing margins shrink when the SoC is
+ * hot). The SFC is idle between the reads.
+ */
+void t30_spl_sfc_slow(void)
+{
+	ssi_clk_set_rate(T30_SSI_RATE_VENDOR);
+	jz_sfc_writel(jz_sfc_readl(SFC_DEV_CONF) & ~DEV_CONF_SMP_DELAY_MSK,
+		      SFC_DEV_CONF);
+}
 
-	/* low power consumption */
-	jz_sfc_writel(0, SFC_CGE);
+/*
+ * TPL and the polled loader below: they read with plain READ (03h), which
+ * NOR flashes only guarantee up to ~50 MHz, and without a CRC. Keep them
+ * on the vendor rate (35 MHz on the line) whatever the SPL uses.
+ */
+void t30_tpl_sfc_clk_init(void)
+{
+	sfc_setup(T30_SSI_RATE_VENDOR);
 }
 
 /*
@@ -183,7 +226,7 @@ void t30_spl_nor_read(unsigned int nor_off, unsigned int *dst,
 {
 	unsigned int words = (bytes + 3) / 4;
 
-	t30_spl_sfc_clk_init();
+	t30_tpl_sfc_clk_init();
 
 	jz_sfc_writel(STOP, SFC_TRIG);
 	jz_sfc_writel(FLUSH, SFC_TRIG);

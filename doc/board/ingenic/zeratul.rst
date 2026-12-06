@@ -87,6 +87,46 @@ tag's firmware on the RISC-V core. A tag without firmware has the loader write
 the sensor's register list itself. The kernel command line tells the vendor
 ISP driver what was done.
 
+T30
+~~~
+
+The T30 has no RISC-V core and no LZMA engine: the loader does the falcon
+boot only, without the fast start, and unpacks LZO, gzip or (with the
+generic decoder) LZMA kernels. A tag may list no ramdisk ("rootfs=0@0") when
+the kernel mounts its root filesystem from flash.
+
+A falcon boot never reaches U-Boot proper, which starts the VPLL and the
+EPLL and applies ``gpio_default`` on the way to the kernel. The SPL does that
+instead (CONFIG_XBURST_ZRT_T30_VPLL, CONFIG_XBURST_ZRT_T30_EPLL and
+CONFIG_XBURST_ZRT_GPIO_DEFAULT): the Linux 3.10 clock tree of the T30 needs
+both PLLs for the image sensor clock. The SPL waits 10 ms at most for each PLL
+to lock and then goes on, so a wrong value fails in Linux and does not hang
+the SPL.
+
+The T30 SPL runs with a write-through cache. CONFIG_XBURST_ZRT_UNPACK_WRITEBACK
+switches to write-back while the tag, the kernel and the ramdisk are read,
+checked and unpacked; without it that work runs at about 7 MB/s. The T30
+flush_cache() flushes the caches whole by index for large ranges (the jump
+to Linux flushes the kernel image), and a falcon boot hands Linux a cached
+KSEG0: Linux 3.10 applies ``cca=`` only at the end of setup_arch, and
+entered uncached it clears its BSS and builds its memory map at ~5 MB/s.
+
+The kernel's header and data CRCs are always checked, on every SoC. The
+ramdisk has no checksum of its own; CONFIG_SPL_XBURST_ZRT_RAMDISK_CHECK
+checks the Adler-32 of every lzop block after unpacking (archives made with
+``lzop --crc32`` and JZLZMA ramdisks pass unchecked). The tag has no
+checksum either: a bad read of it is only found when it no longer parses.
+
+A failed read or check retries on one data line, then at the vendor flash
+clock, then tries the second slot. Only errors that a different read can fix
+are retried (a read error or timeout, a bad checksum, magic or size); a slot
+without a kernel or with a compression the SPL cannot unpack goes straight
+on to the second slot.
+
+CONFIG_XBURST_T30_CONSOLE_UART0 sends the TPL and early SPL output to UART0
+(PB19/PB22) instead of UART1, a debug aid for boards whose UART1 is not
+reachable; the DM console stays on UART1.
+
 Device tree
 -----------
 
@@ -147,6 +187,15 @@ decided:
 
      &pins_sfc_quad { bootph-pre-ram; };
 
+* On the T30 the SPL has no clock driver: CONFIG_XBURST_T30_SSI_RATE sets the
+  SFC input clock (the line runs at half of it) instead of
+  ``spi-max-frequency``. ``t30-isvp-sfc-quad.dtsi`` asks for quad reads on
+  boards with all six SFC pins wired. Before the first read the loader
+  compares 64 bytes read on four lines and on one, and stays on one line when
+  they differ; after a read error it tries once more on one line and then at
+  the vendor clock. The comparison finds lines that do not work at all, not
+  marginal timing; that is left to the CRC checks.
+
 Building
 --------
 
@@ -160,9 +209,17 @@ Defconfig                Boot flash  Tag offset
 ``isvp_t23zn_zrt``       SPI NOR     0x80000
 ``isvp_t31x_zrt_nand``   SPI NAND    0x100000
 ``isvp_t23zn_zrt_nand``  SPI NAND    0x100000
+``isvp_t30n_zrt``        SPI NOR     0x40000
+``isvp_t30n_zrt320``     SPI NOR     0x40000
 =======================  ==========  ==========
 
 The tag offset is CONFIG_XBURST_ZRT_TAG_OFFSET.
+
+The T30 defconfigs follow the Thingino flash layout. ``isvp_t30n_zrt`` keeps
+the 192 KiB boot partition (TPL, SPL and a slim U-Boot, environment at
+0x30000, tag in the 64 KiB partition at 0x40000); ``isvp_t30n_zrt320`` uses a
+320 KiB boot partition with the tag inside it at 0x40000 and the environment
+at 0x50000.
 
 On SPI NOR the flash layout is:
 

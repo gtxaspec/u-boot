@@ -25,6 +25,15 @@ struct legacy_img_hdr;
 int zrt_flash_read(u32 offs, size_t len, void *buf);
 
 /**
+ * zrt_flash_single_lane() - read the SPI NOR flash on one data line again
+ *
+ * Fallback after a read error with dual or quad reads.
+ *
+ * Return: true when the read mode was changed
+ */
+bool zrt_flash_single_lane(void);
+
+/**
  * zrt_read_tag() - read the tag from the boot flash and parse it
  * @tag: result; its pointers point into the copy of the tag kept at
  *	CONFIG_XBURST_ZRT_TAG_ADDR, where the kernel looks for it too
@@ -99,5 +108,36 @@ bool zrt_kernel_is_jzlzma(const struct legacy_img_hdr *hdr);
  */
 char *zrt_bootargs(const struct zrt_tag *tag, int slot, size_t packed,
 		   size_t unpacked);
+
+/**
+ * xburst_zrt_spl_init() - SoC setup before the SPL loader reads the tag
+ *
+ * Weak, empty by default.
+ */
+void xburst_zrt_spl_init(void);
+
+/**
+ * xburst_zrt_flash_slower() - read the boot flash with a slower clock
+ *
+ * Fallback after a read error. Weak, returns false by default.
+ *
+ * Return: true when the clock was lowered
+ */
+bool xburst_zrt_flash_slower(void);
+
+/**
+ * xburst_flush_cache_all() - write back and invalidate L1 D, L2 and L1 I whole
+ *
+ * Needed by XBURST_ZRT_UNPACK_WRITEBACK, from the SoC (T30: t30/cache.c).
+ */
+void xburst_flush_cache_all(void);
+
+/**
+ * xburst_zrt_prepare_for_linux() - SoC setup right before the jump to Linux
+ *
+ * What U-Boot proper would have done on the way to the kernel. Weak, empty
+ * by default.
+ */
+void xburst_zrt_prepare_for_linux(void);
 
 #endif

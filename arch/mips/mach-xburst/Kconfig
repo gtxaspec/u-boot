@@ -290,7 +290,7 @@ config SPL_XBURST_LZMA
 
 config XBURST_ZRT
 	bool "Ingenic Zeratul fast-boot tag"
-	depends on SOC_T31 || SOC_T23
+	depends on SOC_T31 || SOC_T23 || SOC_T30
 	depends on (DM_SPI_FLASH || MTD_SPI_NAND) && LEGACY_IMAGE_FORMAT
 	select LZO
 	select ZRT_TAG
@@ -301,6 +301,91 @@ config XBURST_ZRT
 	  vendor's fast-boot scheme. Enable this to load what it names: a
 	  legacy uImage kernel and a compressed initramfs that is unpacked by
 	  the loader and handed over as rd_start/rd_size.
+
+config XBURST_T30_SSI_RATE
+	int "T30: SPL SSI/SFC input clock (Hz)"
+	depends on SOC_T30
+	range 20000000 200000000
+	default 70000000
+	help
+	  SSI clock the SPL sets up for the SFC; the flash line runs at half
+	  of it. The SPL has no clock driver, so "spi-max-frequency" in the
+	  device tree does not change it. The vendor rate is 70 MHz (35 MHz
+	  on the line). The clock is MPLL (1000 MHz) divided by an integer,
+	  rounded to the nearest rate the divider can do, which may be above
+	  the value asked for (120000000 gives 125 MHz). The useful steps
+	  above the vendor rate are 111, 125, 142.9, 166.7 and 200 MHz.
+	  The SFC samples half a cycle late at every rate: the DM SFC driver
+	  sets that delay for "ingenic,t30-sfc". The TPL and the polled
+	  loader read with plain READ (03h) and stay at the vendor rate.
+
+config XBURST_T30_CONSOLE_UART0
+	bool "T30: TPL and early SPL output on UART0 (PB19/PB22)"
+	depends on SOC_T30
+	help
+	  Debug aid for boards whose UART1 console is not reachable: the TPL
+	  and the early SPL output go to UART0 (the DM console of the SPL
+	  and U-Boot stays on UART1). On cameras where UART0 is the link to
+	  a companion MCU, that MCU can log what it receives.
+
+config XBURST_ZRT_T30_VPLL
+	hex "T30: VPLL setting for a falcon boot"
+	depends on SPL_XBURST_ZRT && SOC_T30
+	default 0x03100860
+	help
+	  CPVPCR value without PLLEN that the SPL programs before it jumps
+	  to Linux, as U-Boot proper of the vendor tree does. The Linux 3.10
+	  clock tree uses the VPLL; without it IMP_ISP_AddSensor fails.
+	  0x03100860 is the Thingino T30N value. 0 leaves the VPLL alone.
+	  The SPL waits 10 ms at most for the lock, then goes on.
+
+config XBURST_ZRT_T30_EPLL
+	hex "T30: EPLL setting for a falcon boot"
+	depends on SPL_XBURST_ZRT && SOC_T30
+	default 0x03100860
+	help
+	  CPEPCR value without PLLEN that the SPL programs before it jumps
+	  to Linux. Linux 3.10 parents cgu_cim, the image sensor clock, on
+	  the EPLL; with the EPLL off the sensor answers on I2C with a wrong
+	  chip ID. 0x03100860 is the Thingino T30N value. 0 leaves the EPLL
+	  alone. The SPL waits 10 ms at most for the lock, then goes on.
+
+config XBURST_ZRT_GPIO_DEFAULT
+	string "T30: GPIO levels the falcon SPL sets"
+	depends on SPL_XBURST_ZRT && SOC_T30
+	default ""
+	help
+	  Space-separated list in the Thingino gpio_default syntax: the GPIO
+	  number followed by o (output low), O (output high) or i (input),
+	  e.g. "72O 73O 89O". U-Boot proper applies gpio_default from its
+	  environment; a falcon boot never reaches it, so the SPL sets these
+	  pins (IR-cut H-bridge, IR LEDs) before it reads the tag.
+
+config XBURST_ZRT_UNPACK_WRITEBACK
+	bool "T30: load and unpack the system with the write-back cache"
+	depends on SPL_XBURST_ZRT && SOC_T30
+	help
+	  The T30 SPL runs write-through (Config0.K0 = 1), which makes
+	  reading the tag, and reading, checking and unpacking the kernel
+	  and the ramdisk CPU bound at ~7 MB/s (an LZMA kernel takes ~4 s to
+	  unpack). With this the loader switches to write-back for that
+	  work only, then writes back and invalidates the whole L1 and L2
+	  before it returns to write-through.
+
+config SPL_XBURST_ZRT_RAMDISK_CHECK
+	bool "Check the lzop block checksums of the ramdisk in the SPL"
+	depends on SPL_XBURST_ZRT
+	help
+	  The ramdisk of a tag has no checksum of its own, and the lzop
+	  unpacker skips the Adler-32 of every block. With this the SPL
+	  loader checks them after unpacking and fails the slot on a
+	  mismatch, so that the flash read fallbacks and the second slot get
+	  their turn. Costs ~20 ms per 4 MB on a T30.
+
+	  Only Adler-32 block checksums are checked, which lzop writes by
+	  default: an archive made with "lzop --crc32", and a JZLZMA
+	  ramdisk, pass unchecked. The zrt command of U-Boot proper does not
+	  check.
 
 config XBURST_ZRT_TAG_OFFSET
 	hex "Flash offset of the Zeratul tag"
@@ -356,6 +441,7 @@ config SPL_XBURST_ZRT
 	bool "Boot Zeratul systems straight from SPL"
 	depends on XBURST_ZRT && SPL_OS_BOOT
 	depends on SPL_DM_SPI_FLASH || SPL_XBURST1_SFC_NAND_BOOT
+	select SPL_CRC32
 	select SPL_LZO
 	select SPL_ZRT_TAG
 	help

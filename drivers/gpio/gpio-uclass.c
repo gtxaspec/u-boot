@@ -296,7 +296,6 @@ struct gpio_hog_priv {
 
 struct gpio_hog_data {
 	int gpiod_flags;
-	int value;
 	u32 val[2];
 };
 
@@ -306,12 +305,11 @@ static int gpio_hog_of_to_plat(struct udevice *dev)
 	const char *nodename;
 	int ret;
 
-	plat->value = 0;
+	/* An output is requested at its level, so that it never shows another */
 	if (dev_read_bool(dev, "input")) {
 		plat->gpiod_flags = GPIOD_IS_IN;
 	} else if (dev_read_bool(dev, "output-high")) {
-		plat->value = 1;
-		plat->gpiod_flags = GPIOD_IS_OUT;
+		plat->gpiod_flags = GPIOD_IS_OUT | GPIOD_IS_OUT_ACTIVE;
 	} else if (dev_read_bool(dev, "output-low")) {
 		plat->gpiod_flags = GPIOD_IS_OUT;
 	} else {
@@ -344,15 +342,6 @@ static int gpio_hog_probe(struct udevice *dev)
 		debug("%s: node %s could not get gpio.\n", __func__,
 		      dev->name);
 		return ret;
-	}
-
-	if (plat->gpiod_flags == GPIOD_IS_OUT) {
-		ret = dm_gpio_set_value(&priv->gpiod, plat->value);
-		if (ret < 0) {
-			debug("%s: node %s could not set gpio.\n", __func__,
-			      dev->name);
-			return ret;
-		}
 	}
 
 	return 0;

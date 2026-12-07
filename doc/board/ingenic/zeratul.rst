@@ -160,9 +160,10 @@ environment go into the board's device tree as ``gpio-hog`` nodes tagged
 ``bootph-pre-ram``, which an SPL with CONFIG_SPL_GPIO_HOG sets when the driver
 model starts.
 
-The ramdisk has no checksum of its own; CONFIG_SPL_XBURST_ZRT_RAMDISK_CHECK
-checks the Adler-32 of every lzop block after unpacking (archives made with
-``lzop --crc32`` and JZLZMA ramdisks pass unchecked). The tag has none
+The ramdisk has no checksum of its own, but lzop stores an Adler-32 of every
+block: with CONFIG_SPL_LZO_CHECKSUM lzop_decompress() checks them while it
+unpacks (archives made with ``lzop --crc32`` and JZLZMA ramdisks pass
+unchecked). The tag has none
 either, unless it carries the TCRC segment described above.
 
 A failed read or check is retried in a safer way through the SPI uclass,

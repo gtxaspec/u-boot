@@ -950,6 +950,16 @@ config LZO
 	help
 	  This enables support for the LZO compression algorithm.
 
+config LZO_CHECKSUM
+	bool "Check the block checksums of lzop data"
+	depends on LZO
+	select ZLIB
+	help
+	  lzop stores an Adler-32 checksum of every uncompressed block, unless
+	  it was told otherwise. With this lzop_decompress() checks them and
+	  fails on a mismatch, instead of returning corrupted data. Archives
+	  made without them (lzop --crc32) are not checked.
+
 config GZIP
 	bool "Enable gzip decompression support"
 	select ZLIB
@@ -1064,6 +1074,14 @@ config SPL_LZO
 	depends on SPL
 	help
 	  This enables support for LZO compression algorithm in the SPL.
+
+config SPL_LZO_CHECKSUM
+	bool "Check the block checksums of lzop data in SPL"
+	depends on SPL_LZO
+	select SPL_ZLIB
+	help
+	  The same check as LZO_CHECKSUM, in the SPL: lzop_decompress() checks
+	  the Adler-32 of every uncompressed block and fails on a mismatch.
 
 config SPL_GZIP
 	bool "Enable gzip decompression support for SPL build"

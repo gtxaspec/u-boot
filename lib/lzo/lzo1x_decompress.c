@@ -16,6 +16,7 @@
 #include <linux/string.h>
 #include <asm/byteorder.h>
 #include <asm/unaligned.h>
+#include <u-boot/zlib.h>
 #include "lzodefs.h"
 
 #define HAVE_IP(x, ip_end, ip) ((size_t)(ip_end - ip) < (x))
@@ -30,6 +31,7 @@ static const unsigned char lzop_magic[] = {
 };
 
 #define HEADER_HAS_FILTER	0x00000800L
+#define HEADER_ADLER32_D	0x00000001L
 
 bool lzop_is_valid_header(const unsigned char *src)
 {
@@ -42,7 +44,8 @@ bool lzop_is_valid_header(const unsigned char *src)
 	return true;
 }
 
-static inline const unsigned char *parse_header(const unsigned char *src)
+static inline const unsigned char *parse_header(const unsigned char *src,
+						u32 *flags)
 {
 	u16 version;
 	int i;
@@ -60,7 +63,8 @@ static inline const unsigned char *parse_header(const unsigned char *src)
 	src += 7;
 	if (version >= 0x0940)
 		src++;
-	if (get_unaligned_be32(src) & HEADER_HAS_FILTER)
+	*flags = get_unaligned_be32(src);
+	if (*flags & HEADER_HAS_FILTER)
 		src += 4; /* filter info */
 
 	/* skip flags, mode and mtime_low */
@@ -80,11 +84,11 @@ int lzop_decompress(const unsigned char *src, size_t src_len,
 {
 	unsigned char *start = dst;
 	const unsigned char *send = src + src_len;
-	u32 slen, dlen;
+	u32 slen, dlen, flags, adler;
 	size_t tmp, remaining;
 	int r;
 
-	src = parse_header(src);
+	src = parse_header(src, &flags);
 	if (!src)
 		return LZO_E_ERROR;
 
@@ -100,8 +104,9 @@ int lzop_decompress(const unsigned char *src, size_t src_len,
 			return LZO_E_OK;
 		}
 
-		/* read compressed block size, and skip block checksum info */
+		/* read compressed block size and the uncompressed data's checksum */
 		slen = get_unaligned_be32(src);
+		adler = get_unaligned_be32(src + 4);
 		src += 8;
 
 		if (slen <= 0 || slen > dlen)
@@ -129,6 +134,10 @@ int lzop_decompress(const unsigned char *src, size_t src_len,
 			if (dlen != tmp)
 				return LZO_E_ERROR;
 		}
+
+		if (CONFIG_IS_ENABLED(LZO_CHECKSUM) &&
+		    (flags & HEADER_ADLER32_D) && adler32(1, dst, dlen) != adler)
+			return LZO_E_ERROR;
 
 		src += slen;
 		dst += dlen;

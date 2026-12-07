@@ -606,3 +606,29 @@ static int compression_test_bootm_none(struct unit_test_state *uts)
 	return run_bootm_test(uts, IH_COMP_NONE, compress_using_none);
 }
 LIB_TEST(compression_test_bootm_none, 0);
+
+/* A block whose stored checksum does not match fails with LZO_CHECKSUM */
+static int compression_test_lzop_checksum(struct unit_test_state *uts)
+{
+	/* the Adler-32 of the sample's first and only block */
+	const int csum_offset = 55;
+	char in[sizeof(lzo_compressed)];
+	char out[512];
+	size_t out_len = sizeof(out);
+
+	if (!IS_ENABLED(CONFIG_LZO_CHECKSUM))
+		return -EAGAIN;
+
+	memcpy(in, lzo_compressed, lzo_compressed_size);
+	ut_asserteq(LZO_E_OK, lzop_decompress((u8 *)in, lzo_compressed_size,
+					      (u8 *)out, &out_len));
+	ut_asserteq(strlen(plain), out_len);
+
+	in[csum_offset] ^= 0x01;
+	out_len = sizeof(out);
+	ut_asserteq(LZO_E_ERROR, lzop_decompress((u8 *)in, lzo_compressed_size,
+						 (u8 *)out, &out_len));
+
+	return 0;
+}
+LIB_TEST(compression_test_lzop_checksum, 0);

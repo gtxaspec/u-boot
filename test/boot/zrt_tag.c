@@ -5,6 +5,7 @@
 
 #include <malloc.h>
 #include <zrt_tag.h>
+#include <u-boot/crc.h>
 #include <asm/unaligned.h>
 #include <linux/sizes.h>
 #include <linux/string.h>
@@ -244,3 +245,172 @@ static int zrt_tag_crc(struct unit_test_state *uts)
 	return 0;
 }
 BOOTSTD_TEST(zrt_tag_crc, 0);
+
+#define INFO_BOOTINFO	"SFC0:kernel=4M@0xc0000 rootfs=2M@0x4c0000 " \
+			"kernel2=4M@0x6c0000 rootfs2=2M@0xac0000;" \
+			"SFC1:kernel=1M@0x0"
+#define INFO_SENS_STEP	0x300
+/* Day and night tables of 2 and 1 entries: 0x100 + 3 * 8 bytes */
+#define INFO_ATAB_STEP	0x118
+
+static void put_info_header(void *hdr, u32 cameras)
+{
+	memset(hdr, 0, ZRT_INFO_SIZE);
+	put_unaligned_le32(ZRT_TAG_HEAD, hdr);
+	put_unaligned_le32(1, hdr + ZRT_INFO_VERSION);
+	put_unaligned_le32(0x1000, hdr + ZRT_INFO_SENSOR_SIZE);
+	put_unaligned_le32(0x1000, hdr + ZRT_INFO_AE_TABLE_SIZE);
+	put_unaligned_le32(0x1000, hdr + ZRT_INFO_SENSOR);
+	put_unaligned_le32(0x2000, hdr + ZRT_INFO_CMDLINE);
+	put_unaligned_le32(0x3000, hdr + ZRT_INFO_BOOTINFO);
+	put_unaligned_le32(0x4000, hdr + ZRT_INFO_AE_TABLE);
+	put_unaligned_le32(0x7000, hdr + ZRT_INFO_ENV);
+	put_unaligned_le32(0x10000, hdr + ZRT_INFO_IQ);
+	put_unaligned_le32(0x32000, hdr + ZRT_INFO_IQ + 4);
+	put_unaligned_le32(1, hdr + ZRT_INFO_IQ + 8);
+	put_unaligned_le32(0x42000, hdr + ZRT_INFO_RISCV);
+	put_unaligned_le32(0x2c800, hdr + ZRT_INFO_RISCV + 4);
+	put_unaligned_le32(1, hdr + ZRT_INFO_RISCV + 8);
+	put_unaligned_le32(1, hdr + ZRT_INFO_RISCV + 12);
+	put_unaligned_le32(cameras, hdr + ZRT_INFO_CAMERAS);
+	*(u8 *)(hdr + ZRT_INFO_MASK_BOOT) = 1;
+	put_unaligned_le32(crc32(0, hdr, ZRT_INFO_SIZE), hdr + ZRT_INFO_CRC);
+}
+
+/* A tag_info tag with two sensors, its backup half a copy of the primary */
+static void *make_info_tag(void)
+{
+	void *tag = malloc(ZRT_TAG_AREA_MAX);
+	int i;
+
+	if (!tag)
+		return NULL;
+	memset(tag, 0xff, ZRT_TAG_AREA_MAX);
+	put_info_header(tag, 2);
+	put_segment(tag, 0x2000, ZRT_SEG_CMDLINE, CMDLINE);
+	put_segment(tag, 0x3000, ZRT_SEG_BOOTINFO, INFO_BOOTINFO);
+	put_segment(tag, 0x7000, ZRT_SEG_ENV, ENV);
+	for (i = 0; i < 2; i++) {
+		void *sens = tag + 0x1000 + i * INFO_SENS_STEP;
+		void *atab = tag + 0x4000 + i * INFO_ATAB_STEP;
+
+		put_unaligned_le32(ZRT_SEG_SENSOR, sens);
+		put_unaligned_le32(INFO_SENS_STEP, sens + ZRT_INFO_SENS_STEP);
+		put_unaligned_le32(ZRT_SEG_AE_TABLE, atab);
+		put_unaligned_le32(2, atab + ZRT_INFO_ATAB_LENS);
+		put_unaligned_le32(1, atab + ZRT_INFO_ATAB_LENS + 4);
+		put_unaligned_le32(0, atab + ZRT_INFO_ATAB_LENS + 8);
+		put_unaligned_le32(0, atab + ZRT_INFO_ATAB_LENS + 12);
+	}
+	put_unaligned_le32(ZRT_TAG_END, tag + ZRT_INFO_HALF - 4);
+	memcpy(tag + ZRT_INFO_HALF, tag, ZRT_INFO_HALF);
+
+	return tag;
+}
+
+/* The T32/T33 layout: offsets from the header, sensors chained */
+static int zrt_tag_info_basic(struct unit_test_state *uts)
+{
+	struct zrt_tag tag;
+	void *buf;
+
+	if (!IS_ENABLED(CONFIG_ZRT_TAG_INFO))
+		return -EAGAIN;
+
+	buf = make_info_tag();
+	ut_assertnonnull(buf);
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq(ZRT_LAYOUT_INFO, tag.layout);
+	ut_asserteq(SZ_64K, tag.area);
+	ut_asserteq(0, tag.backup);
+	ut_asserteq_str(CMDLINE, tag.cmdline);
+	ut_asserteq_str(ENV, tag.env);
+	/* the boot flash's section only */
+	ut_asserteq(4 * SZ_1M, tag.kernel.size);
+	ut_asserteq(0xc0000, tag.kernel.offset);
+	ut_asserteq(2 * SZ_1M, tag.rootfs.size);
+	ut_asserteq(0x4c0000, tag.rootfs.offset);
+	ut_asserteq(0x6c0000, tag.kernel2.offset);
+	ut_asserteq(0xac0000, tag.rootfs2.offset);
+	ut_asserteq(2, tag.sensors);
+	ut_asserteq_ptr(buf + 0x1000, tag.sensor[0]);
+	ut_asserteq_ptr(buf + 0x1000 + INFO_SENS_STEP, tag.sensor[1]);
+	ut_asserteq_ptr(buf + 0x4000, tag.ae_table[0]);
+	ut_asserteq_ptr(buf + 0x4000 + INFO_ATAB_STEP, tag.ae_table[1]);
+	ut_assertnull(tag.sensor[2]);
+	ut_asserteq(0x10000, tag.iq.offset);
+	ut_asserteq(0x32000, tag.iq.size);
+	ut_assert(tag.iq.packed);
+	ut_asserteq(0x42000, tag.riscv.offset);
+	ut_asserteq(0x2c800, tag.riscv.size);
+	ut_asserteq(1, tag.riscv.mask);
+	ut_assert(tag.mask_boot_funcs);
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_info_basic, 0);
+
+/* A broken header, segment or record is taken from the backup half */
+static int zrt_tag_info_backup(struct unit_test_state *uts)
+{
+	struct zrt_tag tag;
+	void *buf;
+
+	if (!IS_ENABLED(CONFIG_ZRT_TAG_INFO))
+		return -EAGAIN;
+
+	buf = make_info_tag();
+	ut_assertnonnull(buf);
+	put_unaligned_le32(0, buf + ZRT_INFO_CRC);
+	put_unaligned_le32(0, buf + 0x2000);
+	put_unaligned_le32(0, buf + 0x4000 + INFO_ATAB_STEP);
+	put_segment(buf, ZRT_INFO_HALF + 0x2000, ZRT_SEG_CMDLINE,
+		    "backup " CMDLINE);
+
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq(ZRT_LAYOUT_INFO, tag.layout);
+	ut_asserteq(ZRT_BACKUP_HEAD | ZRT_BACKUP_CMDLINE | ZRT_BACKUP_SENSOR,
+		    tag.backup);
+	ut_asserteq_str("backup " CMDLINE, tag.cmdline);
+	ut_asserteq_ptr(buf + ZRT_INFO_HALF + 0x4000 + INFO_ATAB_STEP,
+			tag.ae_table[1]);
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_info_backup, 0);
+
+/* Headers that fail their CRC, impossible sensor counts and chains */
+static int zrt_tag_info_bad(struct unit_test_state *uts)
+{
+	struct zrt_tag tag;
+	void *buf;
+
+	if (!IS_ENABLED(CONFIG_ZRT_TAG_INFO))
+		return -EAGAIN;
+
+	/* without a good header the tag is read in the segment layout */
+	buf = make_info_tag();
+	ut_assertnonnull(buf);
+	put_unaligned_le32(0, buf + ZRT_INFO_CRC);
+	put_unaligned_le32(0, buf + ZRT_INFO_HALF + ZRT_INFO_CRC);
+	ut_assertok(zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	ut_asserteq(ZRT_LAYOUT_SEGMENTS, tag.layout);
+	free(buf);
+
+	buf = make_info_tag();
+	ut_assertnonnull(buf);
+	put_info_header(buf, ZRT_MAX_SENSORS + 1);
+	ut_asserteq(-EINVAL, zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	free(buf);
+
+	buf = make_info_tag();
+	ut_assertnonnull(buf);
+	put_unaligned_le32(0, buf + 0x1000 + ZRT_INFO_SENS_STEP);
+	ut_asserteq(-EINVAL, zrt_tag_parse(buf, ZRT_TAG_AREA_MAX, &tag));
+	free(buf);
+
+	return 0;
+}
+BOOTSTD_TEST(zrt_tag_info_bad, 0);

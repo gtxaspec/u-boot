@@ -40,6 +40,24 @@ config SPL_ZRT_TAG_CRC
 	  system from SPL takes a mismatch for a bad read and reads the tag
 	  again in a safer way, where the flash driver has one.
 
+config ZRT_TAG_INFO
+	bool "Read Zeratul tags of the tag_info layout"
+	depends on ZRT_TAG
+	help
+	  The tags of the T32, T33 and T32 Pro open with a header under a
+	  CRC-32 that gives the offsets of the segments, and chain up to four
+	  sensors in one segment (see doc/board/ingenic/zeratul.rst). With
+	  this the parser reads them as well; without, it reads the segment
+	  layout of the earlier SoCs only.
+
+config SPL_ZRT_TAG_INFO
+	bool "Read Zeratul tags of the tag_info layout in SPL"
+	depends on SPL_ZRT_TAG
+	select SPL_CRC32
+	help
+	  The same in the SPL parser, for SoCs whose tags have this layout:
+	  the header and its CRC-32, and the sensors chained in one segment.
+
 config ANDROID_BOOT_IMAGE
 	bool "Android Boot Images"
 	default y if FASTBOOT

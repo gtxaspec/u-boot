@@ -661,7 +661,7 @@ static int zrt_read_tail(struct zrt_priv *zrt, const struct zrt_tag *tag,
 	ret = zrt_flash_read(offs, sizeof(head), head);
 	if (ret)
 		return ret;
-	if (!zrt->soc->packed_tail || tag->sensors < ZRT_MAX_SENSORS ||
+	if (!zrt->soc->packed_tail || tag->sensors < ZRT_SEG_MAX_SENSORS ||
 	    head[1] != len)
 		return zrt_flash_read(offs, len, buf + tag->area);
 

@@ -82,6 +82,17 @@ vendor SDK. The formats of the 2024 and 2025 SDKs name themselves with a
 version string ("V1.0.0", "V4.0.0") in the head segment and are supported.
 Tags without a known version string are booted without the fast start.
 
+The tags of the T32, T33 and T32 Pro (vendor SDK 2.x, "V1.0.0" too) have a
+layout of their own: a 256-byte header at the tag's head, under a CRC-32,
+gives the offsets of the segments, which then sit at fixed places in a 64 KiB
+area whose second half is the backup. Up to four sensors are chained inside
+one SENS and one ATAB segment, the boot info segment names the images per
+flash (``SFC0:kernel=... rootfs=...;SFC1:...``, the first section being the
+boot flash's), and the sensor settings and RISC-V firmware follow the area
+LZMA-packed. With CONFIG_ZRT_TAG_INFO (CONFIG_SPL_ZRT_TAG_INFO in SPL) the
+parser takes a tag whose header has a good CRC in this layout and any other
+in the one above; no loader uses it yet.
+
 Two and three sensors
 ---------------------
 

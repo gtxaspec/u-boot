@@ -53,6 +53,51 @@
 #  define MOD4(a) a %= BASE
 #endif
 
+/*
+ * 64 bytes at a time, a word at a time, with the same sums as DO16: every
+ * word adds its bytes to four 16-bit lanes (e: bytes 0 and 2, o: bytes 1
+ * and 3), and pe, po add up the running lane sums. After 16 words a lane
+ * is at most 16 * 255 and a running sum at most 136 * 255, so no lane
+ * carries into the next. adler then grows by the sum of the 64 bytes, and
+ * sum2 by 64 * adler plus every byte times 64 minus its offset, which is
+ * 4 * (pe + po) - (o_lo + 2 * e_hi + 3 * o_hi). buf must be word aligned.
+ */
+#define ADLER_WORD(q) do {                              \
+    u32 w = le32_to_cpu(*(const u32 *)(q));             \
+    e += w & 0x00ff00ff;                                \
+    o += (w >> 8) & 0x00ff00ff;                         \
+    pe += e;                                            \
+    po += o;                                            \
+} while (0)
+
+static noinline void adler32_by_word(unsigned long *adler, unsigned long *sum2,
+                                     const Bytef *buf, unsigned int blocks)
+{
+    unsigned long a = *adler, b = *sum2;
+    u32 e, o, pe, po;
+    int i;
+
+    while (blocks--) {
+        e = 0;
+        o = 0;
+        pe = 0;
+        po = 0;
+        /* written out four times: -Os does not unroll */
+        for (i = 0; i < 4; i++, buf += 16) {
+            ADLER_WORD(buf);
+            ADLER_WORD(buf + 4);
+            ADLER_WORD(buf + 8);
+            ADLER_WORD(buf + 12);
+        }
+        b += 64 * a + 4 * ((pe & 0xffff) + (pe >> 16) +
+                           (po & 0xffff) + (po >> 16)) -
+             ((o & 0xffff) + 2 * (e >> 16) + 3 * (o >> 16));
+        a += (e & 0xffff) + (e >> 16) + (o & 0xffff) + (o >> 16);
+    }
+    *adler = a;
+    *sum2 = b;
+}
+
 /* ========================================================================= */
 uLong ZEXPORT adler32(uLong adler, const Bytef *buf, uInt len)
 {
@@ -94,6 +139,12 @@ uLong ZEXPORT adler32(uLong adler, const Bytef *buf, uInt len)
     while (len >= NMAX) {
         len -= NMAX;
         n = NMAX / 16;          /* NMAX is divisible by 16 */
+        if (CONFIG_IS_ENABLED(ZLIB_ADLER32_BY_WORD) &&
+            !((uintptr_t)buf & 3)) {
+            adler32_by_word(&adler, &sum2, buf, NMAX / 64);
+            buf += NMAX / 64 * 64;
+            n = NMAX % 64 / 16;
+        }
         do {
             DO16(buf);          /* 16 sums unrolled */
             buf += 16;
@@ -104,6 +155,12 @@ uLong ZEXPORT adler32(uLong adler, const Bytef *buf, uInt len)
 
     /* do remaining bytes (less than NMAX, still just one modulo) */
     if (len) {                  /* avoid modulos if none remaining */
+        if (CONFIG_IS_ENABLED(ZLIB_ADLER32_BY_WORD) &&
+            !((uintptr_t)buf & 3)) {
+            adler32_by_word(&adler, &sum2, buf, len / 64);
+            buf += len & ~63U;
+            len &= 63;
+        }
         while (len >= 16) {
             len -= 16;
             DO16(buf);

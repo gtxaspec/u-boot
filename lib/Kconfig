@@ -988,6 +988,17 @@ config GZIP
 	help
 	  This enables support for GZIP compression algorithm.
 
+config ZLIB_ADLER32_BY_WORD
+	bool "Faster Adler-32, a word at a time"
+	depends on ZLIB
+	help
+	  Calculate the Adler-32 of word-aligned data 64 bytes at a time,
+	  adding up the bytes of a word in four 16-bit lanes, instead of a
+	  byte at a time. The result is the same. This needs about 2.7
+	  instead of 5 instructions per byte on a 32-bit MIPS, which speeds
+	  up checking large lzop data (LZO_CHECKSUM). The code grows by about
+	  600 bytes.
+
 config ZLIB_UNCOMPRESS
 	bool "Enables zlib's uncompress() functionality"
 	help
@@ -1120,6 +1131,13 @@ config SPL_ZLIB
 	bool
 	help
 	  This enables compression lib for SPL boot.
+
+config SPL_ZLIB_ADLER32_BY_WORD
+	bool "Faster Adler-32 in SPL, a word at a time"
+	depends on SPL_ZLIB
+	help
+	  The same as ZLIB_ADLER32_BY_WORD, in SPL: speeds up the check of
+	  the block checksums of lzop data (SPL_LZO_CHECKSUM).
 
 config TPL_ZLIB
 	bool

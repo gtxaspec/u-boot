@@ -4,8 +4,8 @@
  * read it with Fast Read Quad Output (0x6B, 1-1-4). The flash needs its
  * QE bit set; when it is clear, the spi-nor code sets it when the SPL
  * probes the flash, with a non-volatile status register write (which on
- * some flashes also clears the block protection bits). The SFC driver
- * checks quad against single-line reads and falls back to one line.
+ * some flashes also clears the block protection bits). Where quad reads
+ * fail, the Zeratul loader reads again on one line; nothing else does.
  */
 
 &sfc {

@@ -242,10 +242,10 @@ decided:
 
      &pins_sfc_quad { bootph-pre-ram; };
 
-* The SFC driver checks the first read on two or four data lines once: it
-  reads its first 64 bytes again on one line, and when they differ it sends
-  all reads on one line. That finds lines that do not work at all, not
-  marginal timing, which is left to the CRC checks and the read fallbacks.
+* A board asks for reads on two or four data lines only where they have
+  been seen to work. When they fail, the falcon boot's checks fail and the
+  loader reads again on one line (with CONFIG_SPL_DM_DEVICE_REMOVE), but the
+  SPL's plain U-Boot load and U-Boot itself read as the device tree says.
 * On the T30 the SPL sets the SFC up at the vendor clock before the driver
   model starts; with the clock driver in the SPL (CONFIG_SPL_CLK), the SFC
   driver then sets twice ``spi-max-frequency`` as its input clock, the

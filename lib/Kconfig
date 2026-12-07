@@ -732,6 +732,13 @@ config SPL_CRC32
 	  detected accidental image corruption. For secure applications you
 	  should consider SHA256 or SHA384.
 
+config SPL_CRC32_SLICE_BY_4
+	bool "Faster CRC32 in SPL, a word at a time"
+	depends on SPL_CRC32 && !ARM64_CRC32 && !DYNAMIC_CRC_TABLE
+	help
+	  The same as CRC32_SLICE_BY_4, in SPL. Useful where SPL checks the
+	  CRC of a large image, such as the kernel in a falcon boot.
+
 config SPL_SHA1
 	bool "Enable SHA1 support in SPL"
 	default y if SHA1
@@ -904,6 +911,20 @@ config CRC32
 	def_bool y
 	help
 	  Enables CRC32 support in U-Boot. This is normally required.
+
+config CRC32_SLICE_BY_4
+	bool "Faster CRC32, a word at a time"
+	depends on !ARM64_CRC32 && !DYNAMIC_CRC_TABLE
+	help
+	  Calculate the CRC32 a word at a time with four lookup tables
+	  (slice-by-4) instead of a byte at a time with one. The result is
+	  the same. The four lookups of a word do not wait for each other,
+	  which saves a third or more of the time on a simple in-order CPU.
+
+	  The tables are built on the first call and take 4 KiB of .bss
+	  (of EFI runtime data with EFI_LOADER); the code grows by about 150
+	  bytes. The first call must come when .bss is usable, which in
+	  U-Boot proper is after relocation.
 
 config CRC32C
 	bool

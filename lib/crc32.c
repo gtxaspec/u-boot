@@ -29,6 +29,12 @@
 
 #define tole(x) cpu_to_le32(x)
 
+#ifndef USE_HOSTCC
+#if CONFIG_IS_ENABLED(CRC32_SLICE_BY_4)
+#define CRC32_SLICE4
+#endif
+#endif
+
 #ifdef CONFIG_DYNAMIC_CRC_TABLE
 
 static int __efi_runtime_data crc_table_empty = 1;
@@ -175,6 +181,59 @@ const uint32_t * ZEXPORT get_crc_table()
 #  define DO_CRC(x) crc = tab[((crc >> 24) ^ (x)) & 255] ^ (crc << 8)
 # endif
 
+#ifdef CRC32_SLICE4
+/*
+ * Slice-by-4: tab4[k][n] is the CRC of byte n followed by k zero bytes, in
+ * CPU byte order. A word takes four lookups that do not depend on each
+ * other, instead of a chain of four. Built on the first call, in .bss or,
+ * with EFI_LOADER, in the EFI runtime data.
+ */
+static uint32_t __efi_runtime_data tab4[4][256];
+static bool __efi_runtime_data tab4_ready;
+
+static void __efi_runtime make_tab4(void)
+{
+	uint32_t c;
+	int n, k;
+
+	for (n = 0; n < 256; n++)
+		tab4[0][n] = le32_to_cpu(crc_table[n]);
+	for (k = 1; k < 4; k++) {
+		for (n = 0; n < 256; n++) {
+			c = tab4[k - 1][n];
+			tab4[k][n] = tab4[0][c & 0xff] ^ (c >> 8);
+		}
+	}
+	tab4_ready = true;
+}
+
+/* x is a byte offset into table k: a lookup is one add and one load */
+#define TAB4(k, x)	(*(const uint32_t *)((const uint8_t *)tab4[k] + (x)))
+
+static uint32_t __efi_runtime crc32_slice4(uint32_t crc, const uint8_t *p,
+					   size_t len)
+{
+	const uint32_t *w, *end;
+
+	if (!tab4_ready)
+		make_tab4();
+
+	for (; len && ((uintptr_t)p & 3); len--)
+		crc = tab4[0][(crc ^ *p++) & 0xff] ^ (crc >> 8);
+	w = (const uint32_t *)p;
+	end = w + len / 4;
+	while (w != end) {
+		crc ^= le32_to_cpu(*w++);
+		crc = TAB4(3, (crc << 2) & 0x3fc) ^ TAB4(2, (crc >> 6) & 0x3fc) ^
+		      TAB4(1, (crc >> 14) & 0x3fc) ^ TAB4(0, (crc >> 22) & 0x3fc);
+	}
+	for (p = (const uint8_t *)w, len &= 3; len; len--)
+		crc = tab4[0][(crc ^ *p++) & 0xff] ^ (crc >> 8);
+
+	return crc;
+}
+#endif
+
 /* ========================================================================= */
 
 /* No ones complement version. JFFS2 (and other things ?)
@@ -191,6 +250,10 @@ uint32_t __efi_runtime crc32_no_comp(uint32_t crc, const Bytef *buf, uInt len)
     const uint32_t *tab = crc_table;
     const uint32_t *b =(const uint32_t *)buf;
     size_t rem_len;
+
+#ifdef CRC32_SLICE4
+	return crc32_slice4(crc, buf, len);
+#endif
 #ifdef CONFIG_DYNAMIC_CRC_TABLE
     if (crc_table_empty)
       make_crc_table();

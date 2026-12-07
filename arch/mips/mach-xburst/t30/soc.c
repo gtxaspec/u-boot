@@ -186,17 +186,10 @@ gd_t gdata __section(".bss");
  * 3.10 applies cca= only at the end of setup_arch; entered uncached, it
  * clears its BSS and builds the memory map at ~5 MB/s, which takes ~200 ms
  * on a T30N. On the way to Linux the SPL framework calls
- * spl_board_prepare_for_linux() first (the Zeratul loader's, which calls
- * xburst_spl_prepare_for_linux()), then this, then jump_to_image_linux(),
- * which flushes the kernel image again before it jumps.
+ * spl_board_prepare_for_linux() first (the Zeratul loader's, which notes it
+ * for zrt_booting_linux()), then this, then jump_to_image_linux(), which
+ * flushes the kernel image again before it jumps.
  */
-static bool t30_linux_next;
-
-void xburst_spl_prepare_for_linux(void)
-{
-	t30_linux_next = true;
-}
-
 void spl_board_prepare_for_boot(void)
 {
 	unsigned int c0;
@@ -205,7 +198,7 @@ void spl_board_prepare_for_boot(void)
 
 	__asm__ __volatile__("mfc0 %0, $16, 0" : "=r" (c0));
 	/* K0 = 3 (cachable, write-back) for Linux, 2 (uncached) otherwise */
-	c0 = (c0 & ~7u) | (t30_linux_next ? 3u : 2u);
+	c0 = (c0 & ~7u) | (zrt_booting_linux() ? 3u : 2u);
 	__asm__ __volatile__("mtc0 %0, $16, 0; ehb" : : "r" (c0));
 }
 

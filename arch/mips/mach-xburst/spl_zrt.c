@@ -44,15 +44,18 @@ int spl_start_uboot(void)
 	return zrt_want_uboot;
 }
 
-__weak void xburst_spl_prepare_for_linux(void)
+static bool zrt_linux_next;
+
+bool zrt_booting_linux(void)
 {
+	return zrt_linux_next;
 }
 
 /* Called by the SPL framework before spl_board_prepare_for_boot() */
 void spl_board_prepare_for_linux(void)
 {
 	zrt_fast_start_handover();
-	xburst_spl_prepare_for_linux();
+	zrt_linux_next = true;
 }
 
 void spl_mips_linux_legacy_args(int *argc, char ***argv)

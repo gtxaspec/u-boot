@@ -61,13 +61,20 @@ static inline int zrt_fast_start(struct zrt_tag *tag)
 #endif
 
 /**
- * xburst_spl_prepare_for_linux() - the SoC's part of the jump to Linux
+ * zrt_booting_linux() - whether the SPL is about to start Linux
  *
- * Called from spl_board_prepare_for_linux(), which the Zeratul loader owns,
- * so before spl_board_prepare_for_boot() and the jump. Weak, empty by
- * default.
+ * True once the SPL framework has prepared the jump to the kernel the
+ * Zeratul loader loaded, which it does before spl_board_prepare_for_boot().
+ * False on the way to U-Boot proper.
  */
-void xburst_spl_prepare_for_linux(void);
+#if CONFIG_IS_ENABLED(XBURST_ZRT)
+bool zrt_booting_linux(void);
+#else
+static inline bool zrt_booting_linux(void)
+{
+	return false;
+}
+#endif
 
 /**
  * zrt_fast_start_handover() - last fast-start step before the kernel runs

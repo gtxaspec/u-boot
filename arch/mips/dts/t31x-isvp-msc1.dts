@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * ISVP-T31X board variant with an SDIO Wi-Fi module on MSC1 (port B).
+ * Mirrors the isvp_t31_sfcnor_msc1_ddr128M config of thingino's U-Boot
+ * 2013 fork, which set MSC1 up for these boards.
+ *
+ * The 3.10 kernel muxes the MSC1 pins but never touches their bias, so
+ * whatever U-Boot leaves is what the module sees. PB10 comes out of reset
+ * pulled down, and with it the module never answers at SDIO
+ * enumeration. The pins are muxed with their pulls off here instead.
+ */
+
+#include "t31x-isvp.dts"
+
+/ {
+	model = "Ingenic ISVP-T31X (SFC NOR, MSC1 SDIO)";
+};
+
+&pinctrl {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_mmc1>;
+};

@@ -201,6 +201,15 @@ static const int t31_cim_dvp[]	  = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
 				      0x06, 0x07, 0x08, 0x09, 0x0e, 0x10,
 				      0x11 };
 
+/*
+ * T31 MSC1 on port B, function 1: CLK, CMD and D0..D3 = PB8..PB11, PB13,
+ * PB14 (the vendor kernel's "msc1-pB", 0x6f << 8). An SDIO Wi-Fi module on
+ * MSC1 needs these pins without pulls before Linux, which muxes them but never
+ * touches their bias: PB10 comes out of reset pulled down, and muxing alone
+ * only drops pull-ups, so the pins_mmc1 state also sets bias-disable.
+ */
+static const int t31_mmc1_pb[]	  = { 0x28, 0x29, 0x2a, 0x2b, 0x2d, 0x2e };
+
 static const struct ingenic_group t31_groups[] = {
 	GRP("mmc0-1bit",  txx_mmc0_1bit,  0),
 	GRP("mmc0-4bit",  txx_mmc0_4bit,  0),
@@ -214,6 +223,7 @@ static const struct ingenic_group t31_groups[] = {
 	GRP("i2c1-data-a", t31_i2c1_data_a, 2),
 	GRP("cim-mclk",  t31_cim_mclk,   1),
 	GRP("cim-dvp",	  t31_cim_dvp,	  1),
+	GRP("mmc1-pb",	  t31_mmc1_pb,	  1),
 	GRP("pwm0",	  t31_pwm0,	  0),
 	GRP("pwm1",	  t31_pwm1,	  0),
 	GRP("pwm2",	  t31_pwm2,	  1),
@@ -225,6 +235,7 @@ static const char * const t31_g_sfc[]   = { "sfc-data", "sfc-quad",
 static const char * const t31_g_i2c0[]  = { "i2c0-data" };
 static const char * const t31_g_i2c1[]  = { "i2c1-data-a" };
 static const char * const t31_g_cim[]   = { "cim-mclk", "cim-dvp" };
+static const char * const t31_g_mmc1[]  = { "mmc1-pb" };
 static const char * const t31_g_pwm0[]  = { "pwm0" };
 static const char * const t31_g_pwm1[]  = { "pwm1" };
 static const char * const t31_g_pwm2[]  = { "pwm2" };
@@ -238,6 +249,7 @@ static const struct ingenic_function t31_functions[] = {
 	FUNC("i2c0",  t31_g_i2c0),
 	FUNC("i2c1",  t31_g_i2c1),
 	FUNC("cim",   t31_g_cim),
+	FUNC("mmc1",  t31_g_mmc1),
 	FUNC("pwm0",  t31_g_pwm0),
 	FUNC("pwm1",  t31_g_pwm1),
 	FUNC("pwm2",  t31_g_pwm2),

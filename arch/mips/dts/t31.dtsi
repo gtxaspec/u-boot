@@ -317,6 +317,12 @@
 			groups = "mmc0-1bit", "mmc0-4bit";
 		};
 
+		pins_mmc1: mmc1 {
+			function = "mmc1";
+			groups = "mmc1-pb";
+			bias-disable;
+		};
+
 		pins_mac: mac {
 			function = "mac";
 			groups = "mac-rmii";

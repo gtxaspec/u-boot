@@ -1075,6 +1075,15 @@ config VPL_LZ4
 	  fast compression and decompression speed. It belongs to the LZ77
 	  family of byte-oriented compression schemes.
 
+config LZMA_MIPS_PAYLOAD
+	bool "Tune the LZMA compressed U-Boot image for MIPS code"
+	depends on MIPS && SPL_LZMA
+	help
+	  Pack u-boot.bin.lzma with literal and position bits that follow the
+	  4-byte MIPS instructions (lc=1, lp=2) and a full search instead of
+	  the generic preset 3. This saves about 18 KiB of a 500 KiB U-Boot.
+	  lc + lp stays at 3, so SPL needs no more heap to unpack it.
+
 config SPL_LZMA
 	bool "Enable LZMA decompression support for SPL build"
 	depends on SPL

@@ -14,21 +14,20 @@
  * and its stale reset tags corrupt cached DRAM fetches. The SPL handles this
  * the same proven way the old single-stage SPL did, only simpler now that it is
  * DRAM-resident:
- *   - board_init_f switches K0 to cacheable write-through as its first act, so
- *     reads are cached (the board_init_r LZMA decompress stays fast) but every
- *     store goes straight to DRAM and no dirty line ever evicts into the dead
- *     L2. Set before gd/DRAM is touched (no cached-then-uncached gap), and the
- *     cached ABI prologue saves are never read back (board_init_f never returns).
- *   - before the heavy board_init_r working set, t30_l2_wash() evicts the stale
- *     L2: drop L1 (no writeback needed - write-through left nothing dirty), then
- *     stream ~4 MB of clean DRAM through L1+L2 so every set/way is refilled.
- *     From then on the L2 is an ordinary cache: dirty lines in it are fine,
- *     and the index operations of flush_dcache_all() (t30/cache.c), which
- *     flush_cache() takes for large ranges, write it back.
+ *   - board_init_f switches K0 to 1 as its first act. On XBurst1 that is not
+ *     a write-through cache but uncached reads and combined writes, so no
+ *     load or store goes through the dead L2. Set before gd/DRAM is touched (no
+ *     cached-then-uncached gap), and the cached ABI prologue saves are never
+ *     read back (board_init_f never returns).
+ *   - t30_l2_wash() then drops L1 (nothing in it is needed), switches K0 to
+ *     write-back and streams ~4 MB of clean DRAM through L1+L2 so every set/way
+ *     is refilled. From then on the L2 is an ordinary cache: dirty lines in it
+ *     are fine, and the index operations of flush_dcache_all() (t30/cache.c),
+ *     which flush_cache() takes for large ranges, write it back. The rest of
+ *     the SPL runs write-back, like that of the other XBurst1 SoCs.
  *   - the Zeratul falcon loader (XBURST_ZRT_UNPACK_WRITEBACK) relies on that:
  *     it reads the tag and loads and unpacks the kernel and the ramdisk
- *     with K0 write-back, then writes back and invalidates L1 and L2 whole
- *     and returns to write-through.
+ *     with K0 write-back, then writes back and invalidates L1 and L2 whole.
  *   - spl_board_prepare_for_boot() flushes and hands U-Boot proper an uncached
  *     K0; its start.S re-inits the caches (mips_cache_reset), so it runs cached.
  *     A falcon boot hands Linux a write-back K0 (K0 = 3) after the same flush.
@@ -132,22 +131,24 @@ static int dram_verify(u32 size)
 
 /*
  * Evict the gen-1 ROM's stale, un-init'd L2 before the heavy board_init_r
- * working set. XBurst1 has no L2 invalidate/disable op (and an index
- * write-back would write the stale lines to DRAM), but the L2 is an
- * ordinary set-associative cache, so evict the stale lines the ordinary way:
- *   1. drop L1 with Index-Store-Tag (no writeback - the SPL runs write-through,
- *      so nothing is dirty);
- *   2. "cache-wash": stream ~4 MB of clean, untouched high DRAM through L1+L2 so
- *      every set/way is refilled and the stale reset-tag lines are pushed out.
- * After this, cached access to the SPL's working set misses and refills from
- * real DRAM instead of false-hitting a stale L2 tag. (Proven on T30 silicon in
- * the old single-stage SPL; here it runs once, after DDR is already up and the
- * SPL is DRAM-resident, so no to_dram() copy is needed first.)
+ * working set. XBurst1 has no op that drops an L2 line without writing it
+ * back, but the L2 is an ordinary set-associative cache, so evict the stale
+ * lines the ordinary way:
+ *   1. drop L1 with Index-Store-Tag (no writeback - at K0 = 1 no store of the
+ *      SPL went into it). On the T30 every L1 index op also writes back and
+ *      invalidates the L2 set at that index, so this already empties the L2;
+ *   2. "cache-wash": switch K0 to write-back and stream ~4 MB of clean, untouched
+ *      high DRAM through L1+L2 so every set/way is refilled and any stale
+ *      reset-tag line is pushed out. At K0 = 1 the loads would bypass both
+ *      caches and wash nothing.
+ * K0 stays write-back. After this, cached access to the SPL's working set
+ * misses and refills from real DRAM instead of false-hitting a stale L2 tag.
  */
 static void t30_l2_wash(void)
 {
 	unsigned long a;
 	unsigned long p = 0x82000000UL, e = 0x82400000UL;
+	unsigned int c0;
 
 	__asm__ __volatile__("mtc0 $0, $28, 0");	/* TagLo = 0 */
 	for (a = 0x80000000UL; a != 0x80008000UL; a += 0x20)
@@ -156,6 +157,10 @@ static void t30_l2_wash(void)
 				     "cache 0x09, 0(%0);"	/* Index-Store-Tag D */
 				     ".set pop" : : "r" (a) : "memory");
 	__asm__ __volatile__("sync");
+
+	__asm__ __volatile__("mfc0 %0, $16, 0" : "=r" (c0));
+	c0 = (c0 & ~7u) | 3u;
+	__asm__ __volatile__("mtc0 %0, $16, 0; ehb" : : "r" (c0));
 
 	/*
 	 * Register-only wash (load to $zero, counter in a register, no stack
@@ -173,9 +178,12 @@ static void t30_l2_wash(void)
 gd_t gdata __section(".bss");
 
 /*
- * Called by the SPL framework right before it jumps to U-Boot proper. The
- * write-through SPL leaves no dirty lines, but board_init_r decompressed U-Boot
- * into DRAM via the cache, so flush it back, then hand off UNCACHED (K0 = 2).
+ * Called by the SPL framework right before it jumps to U-Boot proper.
+ * board_init_r decompressed U-Boot through the write-back caches, so write L1
+ * and L2 back to DRAM, then hand off UNCACHED (K0 = 2).
+ * flush_cache() itself leaves stack lines dirty in L1. jump_to_image() calls
+ * it again, which would write them over the by then uncached stack. So write
+ * both levels back once more, with no store between that and the K0 change.
  * U-Boot proper's start.S runs mips_cache_reset (CONFIG_MIPS_CACHE_SETUP), which
  * invalidates the caches and re-enables K0 cachable cleanly - so U-Boot proper
  * and the kernel still run cached. Entering U-Boot proper cached hangs (it
@@ -192,6 +200,7 @@ gd_t gdata __section(".bss");
  */
 void spl_board_prepare_for_boot(void)
 {
+	unsigned long d = 0x80000000UL, l2 = 0x80000000UL;
 	unsigned int c0;
 
 	flush_cache(0x80000000, 0x00c00000);
@@ -199,7 +208,22 @@ void spl_board_prepare_for_boot(void)
 	__asm__ __volatile__("mfc0 %0, $16, 0" : "=r" (c0));
 	/* K0 = 3 (cachable, write-back) for Linux, 2 (uncached) otherwise */
 	c0 = (c0 & ~7u) | (zrt_booting_linux() ? 3u : 2u);
-	__asm__ __volatile__("mtc0 %0, $16, 0; ehb" : : "r" (c0));
+	__asm__ __volatile__(".set push; .set noreorder;"
+		"1: cache 0x01, 0(%0);"		/* Index-Writeback-Inv D */
+		"   addiu %0, %0, 0x20;"
+		"   bne %0, %2, 1b;"
+		"   nop;"
+		"   sync;"
+		"2: cache 0x03, 0(%1);"		/* Index-Writeback-Inv L2 */
+		"   addiu %1, %1, 0x20;"
+		"   bne %1, %3, 2b;"
+		"   nop;"
+		"   sync;"
+		"   mtc0 %4, $16, 0;"
+		"   ehb;"
+		".set pop"
+		: "+&r" (d), "+&r" (l2)
+		: "r" (0x80008000UL), "r" (0x80020000UL), "r" (c0) : "memory");
 }
 
 void board_init_f(ulong dummy)
@@ -209,11 +233,11 @@ void board_init_f(ulong dummy)
 	unsigned int c0;
 
 	/*
-	 * Run the SPL cacheable write-through (Config0.K0 = 1): reads are cached
-	 * (fast board_init_r LZMA), every store goes straight to DRAM so no dirty
-	 * line evicts into the gen-1 ROM's dead L2. Set first, before gd or any
-	 * DRAM write, so the whole SPL is coherent; the cached ABI prologue saves
-	 * above are never read back (board_init_f does not return).
+	 * Keep loads and stores out of the caches (Config0.K0 = 1: uncached
+	 * reads, combined writes) until t30_l2_wash() has replaced what the gen-1
+	 * ROM left in the L2. Set first, before gd or any DRAM write; the cached
+	 * ABI prologue saves above are never read back (board_init_f does not
+	 * return).
 	 */
 	__asm__ __volatile__("mfc0 %0, $16, 0" : "=r" (c0));
 	c0 = (c0 & ~7u) | 1u;
@@ -240,8 +264,8 @@ void board_init_f(ulong dummy)
 
 	/*
 	 * Wash the stale L2 now, before fdtdec/the DM scan/board_init_r read
-	 * through the cache. Write-through left nothing dirty, so the drop +
-	 * wash lose no live data.
+	 * through the cache, and run write-back from here on. No store so far
+	 * went into L1, so the drop + wash lose no live data.
 	 */
 	t30_l2_wash();
 

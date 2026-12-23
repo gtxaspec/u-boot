@@ -95,7 +95,19 @@ static int xgmac_probe_resources_a1(struct udevice *dev)
 	 * window so the CPU and the DMA engine always agree on memory
 	 * contents - the vendor a1_xgmac.c does the same. virt_to_phys()
 	 * still yields the correct physical address from a KSEG1 pointer.
+	 *
+	 * Write the KSEG0 lines back first: the heap's zero fill can still be
+	 * dirty in the L1, and its eviction would clear live descriptors. The
+	 * core's own flush does not do it, cache operations on a KSEG1 address
+	 * have no effect.
 	 */
+	xgmac_flush_buffer_generic(xgmac->tx_descs,
+				   XGMAC_DESCRIPTORS_TX * xgmac->desc_size);
+	xgmac_flush_buffer_generic(xgmac->rx_descs,
+				   XGMAC_DESCRIPTORS_RX * xgmac->desc_size);
+	xgmac_flush_buffer_generic(xgmac->tx_dma_buf, XGMAC_MAX_PACKET_SIZE);
+	xgmac_flush_buffer_generic(xgmac->rx_dma_buf, XGMAC_RX_BUFFER_SIZE);
+
 	xgmac->tx_descs   = (void *)CKSEG1ADDR((unsigned long)xgmac->tx_descs);
 	xgmac->rx_descs   = (void *)CKSEG1ADDR((unsigned long)xgmac->rx_descs);
 	xgmac->tx_dma_buf = (void *)CKSEG1ADDR((unsigned long)xgmac->tx_dma_buf);

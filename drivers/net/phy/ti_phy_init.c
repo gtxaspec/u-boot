@@ -8,11 +8,16 @@
  */
 
 #include <phy.h>
+#include <linux/delay.h>
 #include "ti_phy_init.h"
 
 #define DP83822_DEVADDR		0x1f
 
 #define MII_DP83822_RCSR	0x17
+#define MII_DP83822_RESET_CTRL	0x1f
+
+/* RESET_CTRL bits */
+#define DP83822_SW_RESET	BIT(15)
 
 /* RCSR bits */
 #define DP83822_RX_CLK_SHIFT	BIT(12)
@@ -56,6 +61,25 @@ static int dp83822_config(struct phy_device *phydev)
 	return genphy_config_aneg(phydev);
 }
 
+/*
+ * A DP83825 can come out of power-on in a state where it never finds a link.
+ * Only the reset in RESET_CTRL clears that, the one in BMCR does not.
+ */
+static int dp83825_config(struct phy_device *phydev)
+{
+	int ret;
+
+	ret = phy_write(phydev, MDIO_DEVAD_NONE, MII_DP83822_RESET_CTRL,
+			DP83822_SW_RESET);
+	if (ret < 0)
+		return ret;
+
+	/* the registers are accessible again 2 ms after a reset */
+	mdelay(2);
+
+	return genphy_config_aneg(phydev);
+}
+
 U_BOOT_PHY_DRIVER(dp83822) = {
 	.name = "TI DP83822",
 	.uid = 0x2000a240,
@@ -91,7 +115,7 @@ U_BOOT_PHY_DRIVER(dp83825s) = {
 	.uid = 0x2000a140,
 	.mask = 0xfffffff0,
 	.features = PHY_BASIC_FEATURES,
-	.config = &genphy_config_aneg,
+	.config = &dp83825_config,
 	.startup = &genphy_startup,
 	.shutdown = &genphy_shutdown,
 };
@@ -101,7 +125,7 @@ U_BOOT_PHY_DRIVER(dp83825i) = {
 	.uid = 0x2000a150,
 	.mask = 0xfffffff0,
 	.features = PHY_BASIC_FEATURES,
-	.config = &genphy_config_aneg,
+	.config = &dp83825_config,
 	.startup = &genphy_startup,
 	.shutdown = &genphy_shutdown,
 };
@@ -111,7 +135,7 @@ U_BOOT_PHY_DRIVER(dp83825m) = {
 	.uid = 0x2000a160,
 	.mask = 0xfffffff0,
 	.features = PHY_BASIC_FEATURES,
-	.config = &genphy_config_aneg,
+	.config = &dp83825_config,
 	.startup = &genphy_startup,
 	.shutdown = &genphy_shutdown,
 };
@@ -121,7 +145,7 @@ U_BOOT_PHY_DRIVER(dp83825cs) = {
 	.uid = 0x2000a170,
 	.mask = 0xfffffff0,
 	.features = PHY_BASIC_FEATURES,
-	.config = &genphy_config_aneg,
+	.config = &dp83825_config,
 	.startup = &genphy_startup,
 	.shutdown = &genphy_shutdown,
 };

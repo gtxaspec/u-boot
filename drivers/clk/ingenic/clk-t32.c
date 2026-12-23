@@ -59,25 +59,41 @@
 #define PLL_ON			BIT(3)
 #define CDR_DIV_MASK		0xffu
 
+/*
+ * MSC CDRs. The card clock is the CDR output / 4, as on the T40/T41
+ * (measured on a T32LQ: a 2.8 MB/s read at a 25 MHz CDR, 10.1 MB/s at
+ * 100 MHz), so the CDR runs at 4x the card clock like in the vendor
+ * kernel and the stock U-Boot (0x6010c011). H_FREQ (bit 20) does not
+ * divide; it is set as stock sets it. EXCLK_EN (bit 21) is kept set as
+ * the vendor kernel recommends. TX phase [16:15]: the reset value 01b
+ * makes every SD write fail; the vendor kernel sets 10b (180 degrees).
+ *
+ * The SDHCI's own SDCLK divider is not wired, so card init runs at the
+ * operating clock; a real 400 kHz init would need the EXCLK source
+ * (CDR [31:30] = 3), as the vendor kernel does below 400 kHz.
+ */
+#define MSC_CDR_EXCLK_EN	BIT(21)
+#define MSC_CDR_H_FREQ		BIT(20)
+#define MSC_CDR_TX_PHASE_MASK	GENMASK(16, 15)
+#define MSC_CDR_TX_PHASE_180	(2u << 15)
+#define MSC_CARD_DIV		4
+
 struct t32_clk_desc {
 	u16 cdr;	/* CPM CDR register offset, 0 = no divider */
 	u8 ce;		/* clock-change-enable bit in cdr */
 	u8 busy;	/* divider-busy bit in cdr */
 	u8 stop;	/* clock-stop bit in cdr */
-	u8 h_freq;	/* extra /2 bit position (NO_HFREQ = none) */
+	u8 msc;		/* MSC CDR, see MSC_CDR_* */
 	u16 gate_reg;	/* CLKGR0/CLKGR1 offset, NO_GATE = no gate */
 	u8 gate_bit;	/* gate bit (set = clock disabled) */
 	u8 exact;	/* rate must divide exactly; may retarget the source */
 };
 
 #define NO_GATE  0xffff
-#define NO_HFREQ 0xff
 
 /*
  * Leaf clocks U-Boot's drivers reference by the canonical binding ID.
- * All T32 CDRs use ce/busy/stop = 29/28/27. MSC0 and MSC1 carry an
- * additional H_FREQ /2 bit at position 20 of the CDR, used to reach
- * the sub-MHz card clock the SDHCI core wants for SD init. Gate bits
+ * All T32 CDRs use ce/busy/stop = 29/28/27. Gate bits
  * (set = disabled): CLKGR0 - SFC0 17, MSC0 3, MSC1 4, OTG 2, UART0
  * 11, UART1 12, TCU 26; CLKGR1 - GMAC 0, OST 7.
  */
@@ -91,19 +107,19 @@ static const struct t32_clk_desc t32_clks[T32_CLK_COUNT] = {
 	 * other XBurst1 parts, T32 stock parks CIM on MPLL, not VPLL.
 	 * Parents only; rates stay the OS's business.
 	 */
-	[T32_CLK_VPU]  = { CPM_HELIXCDR, 29, 28, 27, NO_HFREQ, NO_GATE, 0 },
-	[T32_CLK_ISP]  = { CPM_ISPMCDR, 29, 28, 27, NO_HFREQ, NO_GATE, 0 },
-	[T32_CLK_CIM]  = { CPM_CIMCDR, 29, 28, 27, NO_HFREQ, NO_GATE, 0 },
-	[T32_CLK_SFC]   = { CPM_SFC0CDR, 29, 28, 27, NO_HFREQ, CPM_CLKGR0, 17 },
-	[T32_CLK_MSC0]  = { CPM_MSC0CDR, 29, 28, 27, 20,       CPM_CLKGR0, 3 },
-	[T32_CLK_MSC1]  = { CPM_MSC1CDR, 29, 28, 27, 20,       CPM_CLKGR0, 4 },
+	[T32_CLK_VPU]  = { CPM_HELIXCDR, 29, 28, 27, 0, NO_GATE, 0 },
+	[T32_CLK_ISP]  = { CPM_ISPMCDR, 29, 28, 27, 0, NO_GATE, 0 },
+	[T32_CLK_CIM]  = { CPM_CIMCDR, 29, 28, 27, 0, NO_GATE, 0 },
+	[T32_CLK_SFC]   = { CPM_SFC0CDR, 29, 28, 27, 0, CPM_CLKGR0, 17 },
+	[T32_CLK_MSC0]  = { CPM_MSC0CDR, 29, 28, 27, 1, CPM_CLKGR0, 3 },
+	[T32_CLK_MSC1]  = { CPM_MSC1CDR, 29, 28, 27, 1, CPM_CLKGR0, 4 },
 	/* GMAC feeds the RMII PHY 50 MHz ref: exact division required. */
-	[T32_CLK_GMAC]  = { CPM_MACCDR,  29, 28, 27, NO_HFREQ, CPM_CLKGR1, 0, 1 },
-	[T32_CLK_UART0] = { 0, 0, 0, 0, NO_HFREQ, CPM_CLKGR0, 11 },
-	[T32_CLK_UART1] = { 0, 0, 0, 0, NO_HFREQ, CPM_CLKGR0, 12 },
-	[T32_CLK_OTG]   = { 0, 0, 0, 0, NO_HFREQ, CPM_CLKGR0, 2 },
-	[T32_CLK_TCU]   = { 0, 0, 0, 0, NO_HFREQ, CPM_CLKGR0, 26 },
-	[T32_CLK_OST]   = { 0, 0, 0, 0, NO_HFREQ, CPM_CLKGR1, 7 },
+	[T32_CLK_GMAC]  = { CPM_MACCDR,  29, 28, 27, 0, CPM_CLKGR1, 0, 1 },
+	[T32_CLK_UART0] = { 0, 0, 0, 0, 0, CPM_CLKGR0, 11 },
+	[T32_CLK_UART1] = { 0, 0, 0, 0, 0, CPM_CLKGR0, 12 },
+	[T32_CLK_OTG]   = { 0, 0, 0, 0, 0, CPM_CLKGR0, 2 },
+	[T32_CLK_TCU]   = { 0, 0, 0, 0, 0, CPM_CLKGR0, 26 },
+	[T32_CLK_OST]   = { 0, 0, 0, 0, 0, CPM_CLKGR1, 7 },
 };
 
 struct t32_cgu_priv {
@@ -183,8 +199,8 @@ static ulong t32_clk_get_rate(struct clk *clk)
 
 	cdr_val = cpm_r(p, d->cdr);
 	rate = t32_parent_rate(p, d->cdr) / ((cdr_val & CDR_DIV_MASK) + 1);
-	if (d->h_freq != NO_HFREQ && (cdr_val & BIT(d->h_freq)))
-		rate /= 2;
+	if (d->msc)
+		rate /= MSC_CARD_DIV;
 	return rate;
 }
 
@@ -214,7 +230,6 @@ static ulong t32_clk_set_rate(struct clk *clk, ulong rate)
 	const struct t32_clk_desc *d;
 	ulong parent;
 	u32 src, div, v;
-	bool use_hfreq = false;
 
 	if (clk->id >= T32_CLK_COUNT)
 		return -EINVAL;
@@ -222,6 +237,8 @@ static ulong t32_clk_set_rate(struct clk *clk, ulong rate)
 	d = &t32_clks[clk->id];
 	if (!d->cdr || !rate)
 		return -ENOSYS;
+	if (d->msc)
+		rate *= MSC_CARD_DIV;
 
 	src = CDR_SRC_MPLL;
 	parent = t32_src_rate(p, src);
@@ -249,18 +266,6 @@ static ulong t32_clk_set_rate(struct clk *clk, ulong rate)
 	if (!div)
 		div = 1;
 
-	/*
-	 * The 8-bit CDR field tops out at 256. When the requested rate
-	 * needs a deeper divisor and the clock supports the H_FREQ /2
-	 * bit (MSC0/MSC1), use it to halve the effective rate after
-	 * the divider; this extends the reachable range to 512.
-	 */
-	if (div > 256 && d->h_freq != NO_HFREQ) {
-		div = DIV_ROUND_CLOSEST(parent, rate * 2);
-		if (!div)
-			div = 1;
-		use_hfreq = true;
-	}
 	if (div > 256)
 		div = 256;
 	if (d->exact && parent % rate)
@@ -270,18 +275,18 @@ static ulong t32_clk_set_rate(struct clk *clk, ulong rate)
 
 	v = cpm_r(p, d->cdr);
 	v &= ~(CDR_SRC_MASK | BIT(d->stop) | BIT(d->busy) | CDR_DIV_MASK);
-	if (d->h_freq != NO_HFREQ)
-		v &= ~BIT(d->h_freq);
+	if (d->msc) {
+		v &= ~MSC_CDR_TX_PHASE_MASK;
+		v |= MSC_CDR_EXCLK_EN | MSC_CDR_H_FREQ | MSC_CDR_TX_PHASE_180;
+	}
 	v |= (src << CDR_SRC_SHIFT) | BIT(d->ce) | (div - 1);
-	if (use_hfreq)
-		v |= BIT(d->h_freq);
 	cpm_w(p, d->cdr, v);
 
 	while (cpm_r(p, d->cdr) & BIT(d->busy))
 		;
 	/* CE stays set - clearing it kills the clock on real silicon. */
 
-	return use_hfreq ? parent / div / 2 : parent / div;
+	return parent / div / (d->msc ? MSC_CARD_DIV : 1);
 }
 
 static int t32_clk_set_parent(struct clk *clk, struct clk *parent)

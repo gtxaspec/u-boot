@@ -3,9 +3,8 @@
  * Ingenic T-series SDHCI host glue.
  *
  * Standard SDHCI v4.20 core, driven entirely through drivers/mmc/sdhci.c.
- * Quirks below keep the controller in 3.3 V SD-legacy mode; the MSC0
- * bus clock is set via the clk-t32 driver (which knows about MSC's
- * H_FREQ /2 bit).
+ * Quirks below keep the controller in 3.3 V SD-legacy mode; the card
+ * clock is set through the SoC clock driver, which programs the MSC CDR.
  */
 
 #include <clk.h>

@@ -50,6 +50,24 @@
 #define CDR_SRC_MPLL		(1u << CDR_SRC_SHIFT)
 #define CDR_DIV_MASK		0xffu
 
+/*
+ * MSC CDRs, programmed as on the T32 (see clk-t32.c, measured there):
+ * the card clock is the CDR output / 4, so the CDR runs at 4x the card
+ * clock as in the vendor kernel, with H_FREQ (bit 20) and EXCLK_EN
+ * (bit 21) set and the TX phase [16:15] at 10b (180 degrees); the
+ * reset value 01b breaks SD writes on the T32.
+ */
+#define MSC_CDR_EXCLK_EN	BIT(21)
+#define MSC_CDR_H_FREQ		BIT(20)
+#define MSC_CDR_TX_PHASE_MASK	GENMASK(16, 15)
+#define MSC_CDR_TX_PHASE_180	(2u << 15)
+#define MSC_CARD_DIV		4
+
+static bool t33_clk_is_msc(ulong id)
+{
+	return id == T33_CLK_MSC0 || id == T33_CLK_MSC1;
+}
+
 struct t33_clk_desc {
 	u16 cdr;	/* CPM CDR register offset, 0 = no divider */
 	u8 ce;		/* clock-change-enable bit in cdr */
@@ -153,7 +171,8 @@ static ulong t33_clk_get_rate(struct clk *clk)
 		return EXT_RATE;
 
 	return t33_parent_rate(p, d->cdr) /
-	       ((cpm_r(p, d->cdr) & CDR_DIV_MASK) + 1);
+	       ((cpm_r(p, d->cdr) & CDR_DIV_MASK) + 1) /
+	       (t33_clk_is_msc(clk->id) ? MSC_CARD_DIV : 1);
 }
 
 static ulong t33_clk_set_rate(struct clk *clk, ulong rate)
@@ -169,6 +188,8 @@ static ulong t33_clk_set_rate(struct clk *clk, ulong rate)
 	d = &t33_clks[clk->id];
 	if (!d->cdr || !rate)
 		return -ENOSYS;
+	if (t33_clk_is_msc(clk->id))
+		rate *= MSC_CARD_DIV;
 
 	/* Source the leaf clock from MPLL (matches the vendor cgu table). */
 	parent = pll_rate(p, CPM_CPMPCR);
@@ -182,12 +203,17 @@ static ulong t33_clk_set_rate(struct clk *clk, ulong rate)
 	v = cpm_r(p, d->cdr);
 	v &= ~(CDR_SRC_MASK | BIT(d->stop) | BIT(d->busy) | CDR_DIV_MASK);
 	v |= CDR_SRC_MPLL | BIT(d->ce) | (div - 1);
+	if (t33_clk_is_msc(clk->id)) {
+		v &= ~MSC_CDR_TX_PHASE_MASK;
+		v |= MSC_CDR_EXCLK_EN | MSC_CDR_H_FREQ | MSC_CDR_TX_PHASE_180;
+	}
 	cpm_w(p, d->cdr, v);
 
 	while (cpm_r(p, d->cdr) & BIT(d->busy))
 		;
 
-	return parent / div;
+	return parent / div /
+	       (t33_clk_is_msc(clk->id) ? MSC_CARD_DIV : 1);
 }
 
 static int t33_clk_gate(struct clk *clk, bool enable)

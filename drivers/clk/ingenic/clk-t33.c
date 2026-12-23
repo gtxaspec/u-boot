@@ -55,8 +55,11 @@
  * the card clock is the CDR output / 4, so the CDR runs at 4x the card
  * clock as in the vendor kernel, with H_FREQ (bit 20) and EXCLK_EN
  * (bit 21) set and the TX phase [16:15] at 10b (180 degrees); the
- * reset value 01b breaks SD writes on the T32.
+ * reset value 01b breaks SD writes on the T32. Rates the MPLL cannot
+ * divide down to (the SD identification clock) come from EXCLK, CDR
+ * source 3, which needs EXCLK_EN.
  */
+#define MSC_CDR_SRC_EXCLK	(3u << CDR_SRC_SHIFT)
 #define MSC_CDR_EXCLK_EN	BIT(21)
 #define MSC_CDR_H_FREQ		BIT(20)
 #define MSC_CDR_TX_PHASE_MASK	GENMASK(16, 15)
@@ -170,9 +173,13 @@ static ulong t33_clk_get_rate(struct clk *clk)
 	if (!d->cdr)
 		return EXT_RATE;
 
+	if (t33_clk_is_msc(clk->id))
+		return ((cpm_r(p, d->cdr) & CDR_SRC_MASK) == MSC_CDR_SRC_EXCLK ?
+			EXT_RATE : t33_parent_rate(p, d->cdr)) /
+		       ((cpm_r(p, d->cdr) & CDR_DIV_MASK) + 1) / MSC_CARD_DIV;
+
 	return t33_parent_rate(p, d->cdr) /
-	       ((cpm_r(p, d->cdr) & CDR_DIV_MASK) + 1) /
-	       (t33_clk_is_msc(clk->id) ? MSC_CARD_DIV : 1);
+	       ((cpm_r(p, d->cdr) & CDR_DIV_MASK) + 1);
 }
 
 static ulong t33_clk_set_rate(struct clk *clk, ulong rate)
@@ -180,7 +187,7 @@ static ulong t33_clk_set_rate(struct clk *clk, ulong rate)
 	struct t33_cgu_priv *p = dev_get_priv(clk->dev);
 	const struct t33_clk_desc *d;
 	ulong parent;
-	u32 div, v;
+	u32 src = CDR_SRC_MPLL, div, v;
 
 	if (clk->id >= T33_CLK_COUNT)
 		return -EINVAL;
@@ -197,12 +204,17 @@ static ulong t33_clk_set_rate(struct clk *clk, ulong rate)
 	div = DIV_ROUND_CLOSEST(parent, rate);
 	if (!div)
 		div = 1;
+	if (div > 256 && t33_clk_is_msc(clk->id)) {
+		src = MSC_CDR_SRC_EXCLK;
+		parent = EXT_RATE;
+		div = DIV_ROUND_CLOSEST(parent, rate);
+	}
 	if (div > 256)
 		div = 256;
 
 	v = cpm_r(p, d->cdr);
 	v &= ~(CDR_SRC_MASK | BIT(d->stop) | BIT(d->busy) | CDR_DIV_MASK);
-	v |= CDR_SRC_MPLL | BIT(d->ce) | (div - 1);
+	v |= src | BIT(d->ce) | (div - 1);
 	if (t33_clk_is_msc(clk->id)) {
 		v &= ~MSC_CDR_TX_PHASE_MASK;
 		v |= MSC_CDR_EXCLK_EN | MSC_CDR_H_FREQ | MSC_CDR_TX_PHASE_180;

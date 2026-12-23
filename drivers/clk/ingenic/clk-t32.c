@@ -68,10 +68,11 @@
  * the vendor kernel recommends. TX phase [16:15]: the reset value 01b
  * makes every SD write fail; the vendor kernel sets 10b (180 degrees).
  *
- * The SDHCI's own SDCLK divider is not wired, so card init runs at the
- * operating clock; a real 400 kHz init would need the EXCLK source
- * (CDR [31:30] = 3), as the vendor kernel does below 400 kHz.
+ * Rates the MPLL cannot divide down to (the 100-400 kHz SD
+ * identification clock) come from EXCLK, CDR source 3, as in the
+ * vendor kernel; EXCLK_EN must be set for that source to take effect.
  */
+#define MSC_CDR_SRC_EXCLK	3
 #define MSC_CDR_EXCLK_EN	BIT(21)
 #define MSC_CDR_H_FREQ		BIT(20)
 #define MSC_CDR_TX_PHASE_MASK	GENMASK(16, 15)
@@ -198,7 +199,11 @@ static ulong t32_clk_get_rate(struct clk *clk)
 		return EXT_RATE;
 
 	cdr_val = cpm_r(p, d->cdr);
-	rate = t32_parent_rate(p, d->cdr) / ((cdr_val & CDR_DIV_MASK) + 1);
+	if (d->msc && (cdr_val >> CDR_SRC_SHIFT) == MSC_CDR_SRC_EXCLK)
+		rate = EXT_RATE;
+	else
+		rate = t32_parent_rate(p, d->cdr);
+	rate /= (cdr_val & CDR_DIV_MASK) + 1;
 	if (d->msc)
 		rate /= MSC_CARD_DIV;
 	return rate;
@@ -266,6 +271,11 @@ static ulong t32_clk_set_rate(struct clk *clk, ulong rate)
 	if (!div)
 		div = 1;
 
+	if (div > 256 && d->msc) {
+		src = MSC_CDR_SRC_EXCLK;
+		parent = EXT_RATE;
+		div = DIV_ROUND_CLOSEST(parent, rate);
+	}
 	if (div > 256)
 		div = 256;
 	if (d->exact && parent % rate)

@@ -256,6 +256,12 @@
 #define SDHCI_QUIRK_SUPPORT_SINGLE	(1 << 10)
 /* Capability register bit-63 indicates HS400 support */
 #define SDHCI_QUIRK_CAPS_BIT63_FOR_HS400	BIT(11)
+/*
+ * The CMD/DATA line reset after a command error reports completion
+ * before the controller can take the next command (seen at a slow SD
+ * identification clock); wait before going on.
+ */
+#define SDHCI_QUIRK_WAIT_AFTER_RESET	BIT(12)
 
 /* to make gcc happy */
 struct sdhci_host;

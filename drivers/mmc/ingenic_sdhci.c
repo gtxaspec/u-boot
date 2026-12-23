@@ -70,7 +70,8 @@ static int ingenic_sdhci_probe(struct udevice *dev)
 	host->quirks	= SDHCI_QUIRK_BROKEN_HISPD_MODE |
 			  SDHCI_QUIRK_NO_1_8_V |
 			  SDHCI_QUIRK_BROKEN_VOLTAGE |
-			  SDHCI_QUIRK_WAIT_SEND_CMD;
+			  SDHCI_QUIRK_WAIT_SEND_CMD |
+			  SDHCI_QUIRK_WAIT_AFTER_RESET;
 	host->voltages	= MMC_VDD_32_33 | MMC_VDD_33_34;
 
 	ret = clk_get_by_name(dev, "mmc", clk);

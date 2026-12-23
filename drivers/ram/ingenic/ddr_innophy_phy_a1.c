@@ -11,8 +11,8 @@
  * ingenic_ddr_sdram_init().
  *
  * A1 vs T40/T41 family deltas handled here:
- *   - CPM DDRCDR lives at CPM+0x3c (T40/T41 use +0x2c) and A1 leaves the
- *     clock-source mux to the bootrom, so A1 needs its own CGU path.
+ *   - CPM DDRCDR lives at CPM+0x3c (T40/T41 use +0x2c) and the DDR clock
+ *     has to be ungated, so A1 needs its own CGU path.
  *   - PHY PLL lock is PHY+0x180 bit2; DQ width at PHY+0x034; the drive/
  *     ODT/DQS/DQ/VREF tuning uses the per-index ddr3_param layout in the
  *     a1_phy sub-struct rather than the T41 efuse par[] table.
@@ -77,10 +77,10 @@ static void a1p_rmw(struct ingenic_ddr_priv *p, u32 off, u32 mask, u32 val)
 }
 
 /*
- * A1 CGU: ungate the DDR clock (CLKGR0 bit 3) and re-latch the DDRCDR
- * divider off the (pll_init-reprogrammed) MPLL. A1 leaves the clock
- * source bits to the bootrom (no source-mux write), and its DDRCDR is
- * at CPM+0x3c, so it cannot share the T40/T41 ingenic_ddr_cgu_init().
+ * A1 CGU: ungate the DDR clock (CLKGR0 bit 3), select the MPLL as its
+ * source (bits 31:30 = 2, the bootrom leaves 1, the CPU PLL) and latch the
+ * DDRCDR divider. DDRCDR is at CPM+0x3c, so this cannot share the T40/T41
+ * ingenic_ddr_cgu_init().
  * Divider = MPLL/DDR - 1 (1 for the MPLL/2 setpoint all A1 SKUs use).
  */
 void ingenic_ddr_a1_cgu_init(const struct ingenic_ddr_params *v)
@@ -93,6 +93,11 @@ void ingenic_ddr_a1_cgu_init(const struct ingenic_ddr_params *v)
 	r = readl(clkgr0);
 	r &= ~A1_CPM_CLKGR0_DDR;
 	writel(r, clkgr0);
+
+	r = readl(ddrcdr);
+	r &= ~(3u << 30);
+	r |= (2u << 30);			/* source = MPLL */
+	writel(r, ddrcdr);
 
 	r = readl(ddrcdr);
 	r &= ~(0xf | (0x3fu << 24));		/* clear divider + CE/BUSY/STOP */

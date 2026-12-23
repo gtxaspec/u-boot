@@ -24,6 +24,7 @@
 
 #include <asm/io.h>
 #include <linux/delay.h>
+#include <mach/a1-variant.h>
 
 #include "ddr_innophy.h"
 
@@ -32,6 +33,8 @@
 #define A1_CPM_CLKGR0		0x30u
 #define A1_CPM_CLKGR0_DDR	(1u << 3)
 #define A1_CPM_DDRCDR		0x3cu		/* T40/T41 use 0x2c */
+#define A1_DDRCDR_SRC_CPU_PLL	1u
+#define A1_DDRCDR_SRC_MPLL	2u
 
 /* ----- A1 Innophy PHY register byte offsets (from the PHY base, i.e.
  * DDRC base + DDR_PHY_OFFSET). Mirrors vendor ddrp register indices
@@ -77,10 +80,10 @@ static void a1p_rmw(struct ingenic_ddr_priv *p, u32 off, u32 mask, u32 val)
 }
 
 /*
- * A1 CGU: ungate the DDR clock (CLKGR0 bit 3), select the MPLL as its
- * source (bits 31:30 = 2, the bootrom leaves 1, the CPU PLL) and latch the
- * DDRCDR divider. DDRCDR is at CPM+0x3c, so this cannot share the T40/T41
- * ingenic_ddr_cgu_init().
+ * A1 CGU: ungate the DDR clock (CLKGR0 bit 3), select its source (bits 31:30,
+ * the bootrom leaves the CPU PLL) and latch the DDRCDR divider. DDRCDR is at
+ * CPM+0x3c, so this cannot share the T40/T41 ingenic_ddr_cgu_init().
+ * A chip the setpoint is not meant for stays on the CPU PLL, 552 MHz.
  * Divider = MPLL/DDR - 1 (1 for the MPLL/2 setpoint all A1 SKUs use).
  */
 void ingenic_ddr_a1_cgu_init(const struct ingenic_ddr_params *v)
@@ -88,6 +91,8 @@ void ingenic_ddr_a1_cgu_init(const struct ingenic_ddr_params *v)
 	void __iomem *clkgr0 = (void __iomem *)(uintptr_t)(A1_CPM_BASE + A1_CPM_CLKGR0);
 	void __iomem *ddrcdr = (void __iomem *)(uintptr_t)(A1_CPM_BASE + A1_CPM_DDRCDR);
 	u32 cdr = (v->mpll_hz / v->ddr_hz) - 1;
+	u32 src = a1_ddr_804m_ok(a1_variant()) ? A1_DDRCDR_SRC_MPLL :
+						 A1_DDRCDR_SRC_CPU_PLL;
 	u32 r;
 
 	r = readl(clkgr0);
@@ -96,7 +101,7 @@ void ingenic_ddr_a1_cgu_init(const struct ingenic_ddr_params *v)
 
 	r = readl(ddrcdr);
 	r &= ~(3u << 30);
-	r |= (2u << 30);			/* source = MPLL */
+	r |= src << 30;
 	writel(r, ddrcdr);
 
 	r = readl(ddrcdr);

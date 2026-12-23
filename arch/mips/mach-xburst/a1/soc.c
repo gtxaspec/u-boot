@@ -18,6 +18,7 @@
 #include <asm/sections.h>
 #include <linux/string.h>
 #include <mach/a1.h>
+#include <mach/a1-variant.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -91,6 +92,11 @@ void board_init_f(ulong dummy)
 
 	/* Switch printf to the DM console for the rest of SPL. */
 	preloader_console_init();
+
+	/* The DDR driver decides this before there is a console */
+	if (!a1_ddr_804m_ok(a1_variant()))
+		printf("DDR: no 804 MHz settings for A1 variant %04x, running at 552 MHz\n",
+		       a1_variant());
 
 	/*
 	 * Bring up the SFC0 clock for the SPI driver: needed by the NOR

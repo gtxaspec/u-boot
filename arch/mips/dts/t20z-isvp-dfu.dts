@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Ingenic ISVP-T20Z, DFU/USB-boot loader variant (DDR2 128 MB, DDR 400 MHz).
+ * Per-variant: its own clocks/DDR.
+ */
+
+/dts-v1/;
+
+#include "t20-isvp-dfu.dtsi"
+
+/ {
+	model = "Ingenic ISVP-T20Z (DFU loader)";
+};
+
+&ddr {
+	/*
+	 * T20Z: DDR2 128 MB, the T20X's geometry, but run at 400 MHz with
+	 * matching timings: the T20X's 500 MHz set hangs the TPL. Values
+	 * from the stock SPL ("Ver:20180521-Pylon"), traced in QEMU.
+	 */
+	ingenic,sdram-params = <
+		0x04b08900 0x03204900 0x9a7b5510	/* APLL900 MPLL1200 CPCCR */
+		0x08000000				/* 128 MB */
+		0x0ae88a42 0x000020f8 0x00002800	/* CFG MMAP0 MMAP1 */
+		0x030d0606 0x02120707 0x20070417	/* TIMING1..3 */
+		0x19240031 0xff060505 0x32120505	/* TIMING4..6 */
+		0x0000000a 0x2e927776 0x00330090	/* DCR DTPR0 DTPR1 */
+		0x030e0d0c 0x07060504 0x0b0a0908	/* REMAP1..3 */
+		0x0f020100 0x13121110			/* REMAP4..5 */
+		2					/* cdr (DDR = MPLL/3 = 400) */
+		0x00c20001				/* REFCNT */
+		0x00000a73 0x00220014 0x05013880	/* MR0 PTR0 PTR1 */
+		0x00c6a7ef				/* APLL frac */
+	>;
+};

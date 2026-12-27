@@ -52,6 +52,7 @@ jobs:
           - { defconfig: isvp_t20l_usbboot_defconfig,      arch: xburst1 }
           - { defconfig: isvp_t20n_usbboot_defconfig,      arch: xburst1 }
           - { defconfig: isvp_t20x_usbboot_defconfig,      arch: xburst1 }
+          - { defconfig: isvp_t20z_usbboot_defconfig,      arch: xburst1 }
           - { defconfig: isvp_t21hp_usbboot_defconfig,     arch: xburst1 }
           - { defconfig: isvp_t21n_usbboot_defconfig,      arch: xburst1 }
           - { defconfig: isvp_t23dl_usbboot_defconfig,     arch: xburst1 }

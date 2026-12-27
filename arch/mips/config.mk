@@ -60,6 +60,9 @@ endif
 
 PLATFORM_CPPFLAGS		+= -G 0 -mno-abicalls -fno-pic
 PLATFORM_CPPFLAGS		+= -msoft-float
+# GCC 16 narrows "readl(reg) & 0xff" to a byte load; some registers read zero
+# unless accessed as a word.
+PLATFORM_CPPFLAGS		+= $(call cc-option,-fno-fuse-ops-with-volatile-access)
 KBUILD_LDFLAGS			+= -G 0 -static -n -nostdlib
 PLATFORM_RELFLAGS		+= -ffunction-sections -fdata-sections
 LDFLAGS_FINAL			+= --gc-sections

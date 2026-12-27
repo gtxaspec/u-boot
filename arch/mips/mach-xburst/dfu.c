@@ -79,7 +79,7 @@ void set_dfu_alt_info(char *interface, char *devstr)
 		u32 s[4];
 		char serial[33];
 
-		xburst_chip_serial(s);
+		xburst_chip_id(s);
 		snprintf(serial, sizeof(serial), "%08x%08x%08x%08x",
 			 s[0], s[1], s[2], s[3]);
 		env_set("serial#", serial);

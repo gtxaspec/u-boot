@@ -29,8 +29,16 @@ static u32 cpm_readl(unsigned int off)
 	return readl((void __iomem *)(CPM_BASE + off));
 }
 
+/*
+ * A PLL the bootrom already runs is left alone, as the stock SPL does: on a
+ * T20Z the CPU runs from the bootrom's APLL, and retuning it under the CPU
+ * hangs the TPL.
+ */
 static void pll_set(unsigned int reg, u32 mnod)
 {
+	if (cpm_readl(reg) & PLL_PLLON)
+		return;
+
 	cpm_writel(mnod | PLL_PLLEN, reg);
 	while (!(cpm_readl(reg) & PLL_PLLON))
 		;

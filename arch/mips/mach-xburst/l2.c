@@ -14,6 +14,7 @@
 #include <asm/cacheops.h>
 #include <asm/io.h>
 #include <asm/mipsregs.h>
+#include <asm/system.h>
 #include <linux/bitfield.h>
 #include <linux/bitops.h>
 #include <mach/xburst2.h>
@@ -81,6 +82,11 @@ void xburst2_set_l2_128k(void)
 	       FIELD_PREP(CCU_MSCR_L2_SHARE, L2_SHARE_128K),
 	       (void __iomem *)CCU_MSCR);
 	drain();
+	/*
+	 * The drain only proves the write landed; instructions fetched under
+	 * the old split can still be in the pipeline.
+	 */
+	instruction_hazard_barrier();
 }
 
 void spl_board_prepare_for_boot(void)
